@@ -25,7 +25,8 @@ typedef struct {
   void (*mem_stats)(uint32_t *stack_peak, uint32_t *heap_arena, uint32_t *static_ram);
   void (*hw_status)(uint32_t *flash_ws, uint32_t *icache);
   const char *build;                                                               /* e.g. "m33" or "m0-isa" */
-  void (*step_hook)(void);                                                         /* test builds: called after each computation step */
+  void (*step_hook)(int step);                                                     /* test builds: called after each computation step, with its number */
+  uint32_t (*rx_lost)(void);                                                       /* bytes lost on receive (full ring or overrun); NULL in the native build */
 } pd_env;
 
 /* Runs forever: answers packets addressed to PD_ADDR. */

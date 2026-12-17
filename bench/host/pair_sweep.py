@@ -46,7 +46,8 @@ def main():
                     d = pa.report(link)
                     if d.get("k_shared_check") != r["k_shared_check"]: r["ok"] = False
                     r["cycles"] = {k[4:]: int(v) for k, v in d.items() if k.startswith("cyc_") and not k.startswith("cyc_keypad")}
-                    r["report"] = {k: d[k] for k in ("mhz", "flash_ws", "icache", "stack_peak", "heap_arena", "static_ram", "build", "backend") if k in d}
+                    r["report"] = {k: d[k] for k in ("mhz", "flash_ws", "icache", "stack_peak", "heap_arena", "static_ram", "build", "backend",
+                                                  "busy_replies", "rx_lost", "crc_errors") if k in d}
                     runs.append(r)
                 # all raw runs are kept; the timing comes from the runs that passed only, and is blank when none did
                 good = [r for r in runs if r["ok"]]; rp = runs[-1]["report"]

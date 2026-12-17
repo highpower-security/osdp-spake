@@ -19,9 +19,9 @@
  *   0x82 MSG2      shareV (65) [| ML-KEM-768 ciphertext (1088)]
  *   0x84 MSG4      confirmV (32), sent only after confirmP verified; one zero byte if the reader refused confirmP
  *   0x85 BLOB, 0x86 REPORT (text)
- * The reader answers the last fragment of MSG1 only after computing MSG2, so that reply comes late by
- * the computation time; a product would answer osdp_BUSY meanwhile. A repeated sequence number gets the
- * previous reply again (lost-reply recovery), as OSDP requires.
+ * The reader answers the last fragment of MSG1 with osdp_BUSY (0x79), computes MSG2 in steps from pd_run, and
+ * answers every command with osdp_BUSY until MSG2 is ready. A repeated sequence number gets the previous reply
+ * again (lost-reply recovery), as OSDP requires.
  */
 #include <string.h>
 #include <stdio.h>
@@ -97,6 +97,7 @@ static void report(void)
     (unsigned long)E->pbkdf2_cycles, (unsigned long)E->l_cycles);
   R("rx_bytes=%lu\ntx_bytes=%lu\npackets_in=%lu\npackets_out=%lu\ncrc_errors=%lu\nbusy_replies=%lu\n", (unsigned long)rx_bytes,
     (unsigned long)tx_bytes, (unsigned long)packets_in, (unsigned long)packets_out, (unsigned long)crc_errors, (unsigned long)busy_replies);
+  if (E->rx_lost) R("rx_lost=%lu\n", (unsigned long)E->rx_lost());              /* since boot */
   if (paired == 1) { R("k_shared_check="); for (int i = 0; i < 4; i++) R("%02x", result.k_shared[i]); R("\n"); }  /* first 4 bytes only: test build */
 #undef R
   queue_out(0x86, out_buf, n);
@@ -163,6 +164,7 @@ static void handle_packet(const uint8_t *p, size_t len)
   packets_in++; rx_bytes += (uint32_t)len;
   if (seq != 0 && seq == last_seq && last_reply_len) { E->write(last_reply, last_reply_len); tx_bytes += (uint32_t)last_reply_len; packets_out++; return; }
   last_seq = seq;
+  if (len > max_packet) { uint8_t why = 2; send_reply(seq, 0x41, &why, 1); return; }   /* longer than the receive size set by CFG: NAK, command length error */
   if (computing) { busy_replies++; send_reply(seq, 0x79, NULL, 0); return; }   /* osdp_BUSY: any command, until MSG2 is ready */
   if (cmd == 0x60) {                                       /* osdp_POLL */
     if (out_ready && out_sent < out_total) {
@@ -212,9 +214,10 @@ void pd_run(pd_env *env)
   E = env;
   for (;;) {
     if (computing) {                                           /* one step, then answer whatever arrived meanwhile */
+      int st = work.step;
       int r = spake2p_verifier_step(&work);
       if (r <= 0) finish_msg1(r);
-      if (E->step_hook) E->step_hook();
+      if (E->step_hook) E->step_hook(st);
       for (int c; (c = E->getc(0)) >= 0; ) rx_byte(c);
       continue;
     }

@@ -7,10 +7,10 @@ cd "$(dirname "$0")"
 make -s
 
 # run OUT ARGS...: a fresh reader for each run (a new controller starts its sequence numbers again), each computation step stretched
-# by 40 ms so the reader has to answer osdp_BUSY.
+# by STEP_MS (default 40 ms) so the reader has to answer osdp_BUSY.
 run() {
   out=$1; shift
-  PD_STEP_MS=40 ./pd_native > pd_native.log 2>&1 &
+  PD_STEP_MS=${STEP_MS:-40} ./pd_native > pd_native.log 2>&1 &
   PD=$!
   sleep 1
   PTS=$(grep -o "/dev/pts/[0-9]*\|/dev/ttys[0-9]*" pd_native.log | head -1)
@@ -24,3 +24,6 @@ run() {
 run native_results.json
 # the same with 200-byte packets and a poll to a second reader address between fragments, as on a multi-drop bus
 run native_results_200.json --max-packet 200 --interleave
+# steps of 1.5 s, longer than the controller's 1 s wait for a reply, as on the board at 16 MHz: the controller times out and polls
+# again, the reader then answers both polls, and the controller must skip the late duplicate reply
+STEP_MS=1500 run native_results_slow.json

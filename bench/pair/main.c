@@ -158,13 +158,45 @@ static void mem_stats(uint32_t *stack_peak, uint32_t *heap_arena, uint32_t *stat
 uint32_t pair_cycles(void) { return DWT->CYCCNT; }
 int pair_random(uint8_t *out, size_t n) { return hpsp_rng_fill(&hrng, out, n); }
 
+/*
+ * Receive ring. The USART interrupt moves every received byte into rx_ring, so bytes that arrive while the reader runs a
+ * computation step (up to about 2 s at 16 MHz) are kept instead of overrunning the USART's 8-byte FIFO. 4 KB holds more
+ * than 4 s of traffic at 9,600 baud. The main loop is the only reader of the ring and the interrupt the only writer, so
+ * no lock is needed: each side writes only its own index. rx_lost counts bytes lost to a full ring or a hardware overrun.
+ * The interrupt's few cycles per byte are counted in the step it interrupts (at most about 1,000 bytes per second).
+ */
+#define RX_RING 4096u                                    /* power of two */
+static uint8_t rx_ring[RX_RING];
+static volatile uint32_t rx_head, rx_tail, rx_lost;
+void USART1_IRQHandler(void)
+{
+  uint32_t isr = USART1->ISR;
+  if (isr & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE)) {
+    if (isr & USART_ISR_ORE) rx_lost++;
+    USART1->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
+  }
+  while (USART1->ISR & USART_ISR_RXNE_RXFNE) {           /* empty the FIFO */
+    uint8_t c = (uint8_t)(USART1->RDR & 0xFF);
+    uint32_t h = rx_head;
+    if (h - rx_tail < RX_RING) { rx_ring[h & (RX_RING - 1)] = c; rx_head = h + 1; } else rx_lost++;
+  }
+}
+static void rx_irq_start(void)
+{
+  rx_head = rx_tail = rx_lost = 0;
+  USART1->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
+  USART1->CR1 |= USART_CR1_RXNEIE_RXFNEIE;               /* also raised by an overrun */
+  NVIC_SetPriority(USART1_IRQn, 0);
+  NVIC_EnableIRQ(USART1_IRQn);
+}
+static uint32_t b_rx_lost(void) { return rx_lost; }
+
 static int b_getc(uint32_t timeout_ms)
 {
   uint32_t t0 = HAL_GetTick();
   for (;;) {
-    uint32_t isr = USART1->ISR;
-    if (isr & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE)) USART1->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
-    if (isr & USART_ISR_RXNE_RXFNE) return (int)(USART1->RDR & 0xFF);
+    uint32_t t = rx_tail;
+    if (rx_head != t) { int c = rx_ring[t & (RX_RING - 1)]; rx_tail = t + 1; return c; }
     if (HAL_GetTick() - t0 >= timeout_ms) return -1;
   }
 }
@@ -177,11 +209,13 @@ int main(void)
   rng_init();
   int hw = pair_ec_hw_init();
   uart_init();
+  rx_irq_start();
   static pd_env env;
   board_env = &env;
   env.getc = b_getc; env.write = b_write; env.mhz = MHZ; env.ec_sw = &pair_ec_sw; env.ec_hw = hw == 0 ? &pair_ec_hw : NULL;
   env.platform = PLATFORM; env.build = BUILD;
   env.set_clock = set_clock; env.mem_paint = mem_paint; env.mem_stats = mem_stats; env.hw_status = hw_status;
+  env.rx_lost = b_rx_lost;
   mem_paint();
   pd_boot_measure(&env);
   pd_run(&env);
