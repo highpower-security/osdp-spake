@@ -1,0 +1,7 @@
+deps/
+build/
+host/.venv-pair/
+host/pair_results.json
+host/pair_run_log.txt
+host/sweep_*.json
+host/sweep_run_log.txt

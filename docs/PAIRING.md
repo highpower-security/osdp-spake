@@ -336,6 +336,8 @@ This sketch survives lost packets by sending the low 16 bits of the counter. If 
 
 ## 8. Load on a Cortex-M0 reader
 
+> **Update, December 16, 2026:** `M0-BENCHMARKS.md` has emulated Cortex-M0 measurements of this reader (about 2.3 s of compute at 48 MHz, about 23 to 24 KB of RAM, about 33 to 39 KB of flash). Where they differ from the estimates in this section, the measured figures replace them.
+
 On a Cortex-M0 at 48 MHz the pairing is limited by P-256 math in a compact library, not by ML-KEM or the link. One P-256 scalar multiplication takes about 0.9 s there in published measurements, the reader needs three to five of them, and the link adds about 3.2 s. Expect roughly 6 to 8 seconds in total with compact code. Hand-optimized assembly might bring that to 4 to 5 seconds, which is an assumption, not a measurement. Pairing happens once per reader.
 
 None of these figures was measured by us on a Cortex-M0. Our own board run (STM32H573, a Cortex-M33) has not been done yet. Rows marked *measured* come from our test build or from the cited sources. Rows marked *estimate* are mine.

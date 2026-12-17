@@ -1,0 +1,8 @@
+component                                      flash B  static RAM B
+Mbed TLS (bignum, P-256, SHA-256)               20,396             0
+ML-KEM-768 (mlkem-native)                       11,788             8
+other                                            4,566         1,353
+C library (newlib-nano)                          1,716            92
+libgcc (software multiply/divide)                1,268             0
+board support (HAL, clock, UART, RNG, PKA)         468        14,181
+total                                           40,202        15,634

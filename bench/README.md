@@ -1,0 +1,33 @@
+# bench: SPAKE2+ with ML-KEM-768 pairing, measured on small processors
+
+Test code for the pairing in `../docs/PAIRING.md`. TEST ONLY: published setup code, test keys, nothing here is a product.
+The reader (OSDP PD) side runs on an STM32H573I-DK (Cortex-M33) or, with `M0=1`, as Cortex-M0 instruction-set code; the controller
+side is `host/pair_acu.py` (pure Python). Results and what they mean: `../docs/M0-BENCHMARKS.md`.
+
+| Folder | What |
+|---|---|
+| `pair/` | The reader: SPAKE2+ (RFC 9383, P-256), ML-KEM-768 hybrid, OSDP-style packets at 9,600 baud; board firmware (`main.c`) and a native test build (`native/`) |
+| `pair/m0emu/` | The same crypto built for ARMv6-M (Cortex-M0) and run in a Cortex-M0 emulator with M0 instruction timing; checks the hybrid key against the Python controller |
+| `host/` | `pair_acu.py` (controller, full run), `pair_sweep.py` (clock sweep), `run_pair.command`, `run_sweep.command` (macOS, flash and run), `spake2plus.py` |
+| `tools/` | `fetch_deps.sh` (Mbed TLS 3.6.2, mlkem-native 2.0.0, ST HAL; none committed), `prepare.py`, `size_report.py` |
+| `results/` | Emulated Cortex-M0 results (JSON) and flash/RAM tables |
+
+## Build and run
+
+```
+tools/fetch_deps.sh && tools/prepare.py            # once
+make -C pair                                       # Cortex-M33 firmware   -> build/pair/pair.bin
+make -C pair M0=1 && make -C pair M0=1 sizes       # Cortex-M0 instruction set -> build/pair_m0/pair.bin (OPT=-Os for size)
+make -C pair/native                                # native test build (Linux/macOS)
+sh pair/m0emu/run.sh -O2 1                         # Cortex-M0 emulation (needs: pip install unicorn capstone kyber-py pyserial)
+```
+
+The `M0=1` firmware compiles Mbed TLS, ML-KEM, SPAKE2+ and the reader protocol with `-mcpu=cortex-m0`, links them against the
+ARMv6-M C library and libgcc, and turns on Mbed TLS's Thumb-1 multiply assembly. The H573's M33 core runs that code natively.
+The clock, serial port and RNG code stays Cortex-M33. The host can change the core clock at run time (`SETCLK`); the serial port's
+clock is the 64 MHz HSI, so 9,600 baud holds at every core clock.
+
+**Status:** the emulator results are verified here. The firmware builds, and its protocol layer passes the native test against the
+Python controller. **The firmware has not yet been run on a board**; the clock-change code in particular is untested on hardware.
+
+No license is included.

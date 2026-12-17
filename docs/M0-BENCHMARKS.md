@@ -1,0 +1,102 @@
+# SPAKE2+ with ML-KEM-768 on a Cortex-M0: measured in an emulator
+
+Dan DeMerchant, Highpower Security Products · December 16, 2026 · TEST ONLY, nothing here is a product.
+
+This is what the reader's side of the pairing in `PAIRING.md` costs on a Cortex-M0. **These are emulator numbers, not board
+numbers.** The same C code (Mbed TLS 3.6.2 for P-256 and SHA-256, mlkem-native 2.0.0 for ML-KEM-768) was built for the
+ARMv6-M instruction set and run in a Cortex-M0 emulator that counts cycles with the M0's published instruction timing.
+Memory is treated as zero wait state. Board runs on the STM32H573I-DK are the next step (see the end).
+
+## What was run
+
+- The code under test: the reader (verifier) computation for the hybrid pairing, `bench/pair/spake2p.c`, with the software P-256
+  back end, Mbed TLS's Thumb-1 multiply assembly, and ML-KEM-768 encapsulation.
+- Built with `-mcpu=cortex-m0 -mthumb`, `-O2` (and `-Os`), linked against the ARMv6-M libc and libgcc. The objects contain no
+  `UMULL`, `UDIV` or Thumb-2 instructions. The emulator is Unicorn with its Cortex-M0 model, which stops on any instruction an M0
+  does not have, so a clean run also shows the code is pure ARMv6-M.
+- Cycle rules (ARM Cortex-M0 TRM): most instructions 1 cycle, loads and stores 2, LDM/STM/PUSH/POP 1+N, POP with PC 4+N, taken
+  branch 3, BL 4, BX/BLX 3. A multiply takes 1 cycle (the fast-multiplier option, most M0 parts) or 32 (the small option).
+- Correctness, all passing on the M0 build: the RFC 9383 P-256 test vector, an ML-KEM-768 encapsulate/decapsulate round trip, and
+  the reader's hybrid answer against the Python controller (`host/spake2plus.py` with kyber-py): same `shareV`, and the same
+  `K_shared` once the Python side decapsulates the reader's ciphertext.
+- Reproduce: `sh bench/pair/m0emu/run.sh -O2 1` (or `-Os`, or multiplier cycles `32`). Raw results are in `bench/results/`.
+
+## Reader compute (hybrid pairing, whole reader side)
+
+| Step | Cycles (M0, -O2, 1-cycle multiply) |
+|---|---|
+| Check the controller's point is on the curve | 24 K |
+| Y = y·G + w0·N | 34.4 M |
+| T = X − w0·M | 25.7 M |
+| Z = y·T | 24.6 M |
+| V = y·L | 24.6 M |
+| Transcript hash | 0.09 M |
+| ML-KEM-768 encapsulation | 2.26 M |
+| Key schedule and confirmation tags | 0.55 M |
+| **Total** | **112.1 M** |
+
+| Core clock | -O2, fast multiplier | -O2, 32-cycle multiplier | -Os, fast multiplier |
+|---|---|---|---|
+| Cycles | 112 M | 217 M | 145 M |
+| 64 MHz | 1.8 s | 3.4 s | 2.3 s |
+| 48 MHz | 2.3 s | 4.5 s | 3.0 s |
+| 32 MHz | 3.5 s | 6.8 s | 4.5 s |
+| 16 MHz | 7.0 s | 13.5 s | 9.0 s |
+
+- **The elliptic curve is the cost.** SPAKE2+ alone is about 110 M cycles; ML-KEM-768 adds 2.3 M, about 2%. Post-quantum
+  protection on the reader is nearly free in CPU time. A variable-base P-256 multiplication here is about 24.6 M cycles (0.5 s at
+  48 MHz).
+- **A change made during this work:** `ec_sw.c` used to do a full point multiplication by the public scalar 1 when adding X in
+  T = X − w0·M. It now adds the point directly. That took the reader from 137 M to 112 M cycles (137 M is what the first emulator run showed, before the change).
+- **Time on the 9,600-baud link is separate and about the same size.** The hybrid exchange is 3,067 bytes on the wire (25
+  fragments), about 3.2 s. With the reader's compute at 48 MHz the whole pairing is about 6 s.
+- **Estimate, not measured:** if the registration record also stored w0·M and w0·N (128 more bytes), two of the multiplications
+  disappear (about 49 M cycles), leaving about 63 M cycles, 1.3 s at 48 MHz.
+
+## ML-KEM-768 alone, against published numbers
+
+| Operation | This emulation (cycles) | Published, RP2040 Cortex-M0+, PQClean reference C (arXiv 2603.19340, Table IV) |
+|---|---|---|
+| Key generation (controller) | 1.90 M | 2.00 M |
+| Encapsulation (reader) | 2.26 M | 2.32 M |
+| Decapsulation (controller) | 2.76 M | 2.75 M |
+
+The emulation is within about 5% of the published figures, although the library differs (mlkem-native here, PQClean there). That
+supports the cycle model. It does not prove it for P-256, which runs different code (Mbed TLS's Thumb-1 assembly). The p256-m
+README reports 922 ms for P-256 ECDH at 48 MHz on a Cortex-M0 (about 44 M cycles), against 24.6 M here. p256-m is built for
+small code and RAM (about 3 KB of code and 640 B of stack), so the two are not directly comparable. The board run will check
+this.
+
+## Memory
+
+| | Measured |
+|---|---|
+| ML-KEM-768 encapsulation, stack | 17.2 KB |
+| SPAKE2+ with Mbed TLS (P-256, SHA-256), stack and heap | 2.3 KB and 3.4 KB |
+| Flash, -O2: Mbed TLS / ML-KEM-768 / libgcc | 20.4 KB / 11.8 KB for all three ML-KEM operations (9.6 KB for encapsulation alone) / 1.3 KB |
+| Flash, -Os: Mbed TLS / ML-KEM-768 / libgcc | 16.3 KB / 9.9 KB for all three operations / 1.3 KB |
+| Whole M0 test image, text | 38.6 KB at -O2, 33.1 KB at -Os (includes ML-KEM keygen and decapsulation, the RFC test vectors and the harness) |
+
+The two phases run one after the other, so the stack is shared. The reader needs about 17 KB of stack and 3.4 KB of heap, plus its
+own message buffers (the 1,184-byte ML-KEM key in, the 1,088-byte ciphertext out, a few hundred bytes of points and tags): **about
+23 to 24 KB of RAM** (my sum of the measured parts and the protocol buffers). That is higher than the 14 to 20 KB estimate in
+section 8 of `PAIRING.md`; **the measured figures replace it.** RAM, not CPU, is what limits where this fits: a Cortex-M0 part
+with 32 KB of RAM can hold it, one with 16 KB cannot without a leaner ML-KEM, and no 8-bit part I found has enough RAM. The ML-KEM
+stack figure is for mlkem-native's default configuration; it was not tuned.
+
+## Limits of these numbers
+
+- It is an emulator with the TRM's instruction timing, not silicon. Real M0 parts add flash wait states or a flash cache, which
+  usually cost more cycles than shown here. Interrupts, the serial port and the RNG are not modeled.
+- The emulated run uses the RFC 9383 test vector's record and a fixed y. The multiplications are constant-flow, so the cycle
+  count does not depend on those values.
+- The hybrid key schedule is this design's own and has not had an outside review (see `PAIRING.md` section 9).
+- The controller's cost (keygen, decapsulation, SPAKE2+ prover) is not measured here; it runs on a larger processor.
+
+## Next: the real board
+
+`bench/host/run_sweep.command` flashes `pair_m0.bin` and sweeps the H573's core clock from 250 MHz down to 16 MHz (zero flash wait
+states at 32 MHz and below), then repeats with the Cortex-M33 build and the on-chip P-256 accelerator. The M33 core runs the
+M0 build natively, so its cycle counts at zero wait states should land close to the emulator's 112 M. If they do, the emulator is
+validated on real silicon, apart from the multiplier option. Neither the sweep nor the new clock-change code has run on a board
+yet.
