@@ -17,8 +17,8 @@ Memory is treated as zero wait state. Board runs on the STM32H573I-DK are the ne
 - Cycle rules (ARM Cortex-M0 TRM): most instructions 1 cycle, loads and stores 2, LDM/STM/PUSH/POP 1+N, POP with PC 4+N, taken
   branch 3, BL 4, BX/BLX 3. A multiply takes 1 cycle (the fast-multiplier option, most M0 parts) or 32 (the small option).
 - Correctness, all passing on the M0 build: the RFC 9383 P-256 test vector, an ML-KEM-768 encapsulate/decapsulate round trip, and
-  the reader's hybrid answer against the Python controller (`host/spake2plus.py` with kyber-py): same `shareV`, and the same
-  `K_shared` once the Python side decapsulates the reader's ciphertext.
+  the reader's hybrid answer against the Python controller (`host/spake2plus.py` with kyber-py): same `shareV`, the same
+  `K_shared` once the Python side decapsulates the reader's ciphertext, and the same `confirmV` and expected `confirmP` tags.
 - Reproduce: `sh bench/pair/m0emu/run.sh -O2 1` (or `-Os`, or multiplier cycles `32`). Raw results are in `bench/results/`.
 
 ## Reader compute (hybrid pairing, whole reader side)
@@ -32,7 +32,7 @@ Memory is treated as zero wait state. Board runs on the STM32H573I-DK are the ne
 | V = y·L | 24.6 M |
 | Transcript hash | 0.09 M |
 | ML-KEM-768 encapsulation | 2.26 M |
-| Key schedule and confirmation tags | 0.55 M |
+| Key schedule and confirmation tags | 0.56 M |
 | **Total** | **112.1 M** |
 
 | Core clock | -O2, fast multiplier | -O2, 32-cycle multiplier | -Os, fast multiplier |
@@ -72,10 +72,10 @@ this.
 | | Measured |
 |---|---|
 | ML-KEM-768 encapsulation, stack | 17.2 KB |
-| SPAKE2+ with Mbed TLS (P-256, SHA-256), stack and heap | 2.3 KB and 3.4 KB |
+| SPAKE2+ with Mbed TLS (P-256, SHA-256), stack and heap | 2.4 KB and 3.4 KB |
 | Flash, -O2: Mbed TLS / ML-KEM-768 / libgcc | 20.4 KB / 11.8 KB for all three ML-KEM operations (9.6 KB for encapsulation alone) / 1.3 KB |
 | Flash, -Os: Mbed TLS / ML-KEM-768 / libgcc | 16.3 KB / 9.9 KB for all three operations / 1.3 KB |
-| Whole M0 test image, text | 38.6 KB at -O2, 33.1 KB at -Os (includes ML-KEM keygen and decapsulation, the RFC test vectors and the harness) |
+| Whole M0 test image, text | 38.9 KB at -O2, 33.4 KB at -Os (includes ML-KEM keygen and decapsulation, the RFC test vectors and the harness) |
 
 The two phases run one after the other, so the stack is shared. The reader needs about 17 KB of stack and 3.4 KB of heap, plus its
 own message buffers (the 1,184-byte ML-KEM key in, the 1,088-byte ciphertext out, a few hundred bytes of points and tags): **about
@@ -90,7 +90,11 @@ stack figure is for mlkem-native's default configuration; it was not tuned.
   usually cost more cycles than shown here. Interrupts, the serial port and the RNG are not modeled.
 - The emulated run uses the RFC 9383 test vector's record and a fixed y. The multiplications are constant-flow, so the cycle
   count does not depend on those values.
-- The hybrid key schedule is this design's own and has not had an outside review (see `PAIRING.md` section 9).
+- The hybrid key schedule is this design's own and has not had an outside review (see `PAIRING.md` section 9). The benchmark and
+  its Python controller use the same schedule and SPAKE2+ context strings as `PAIRING.md` section 6 (the first version of the
+  benchmark did not; the cycle counts are unchanged by the alignment).
+- The benchmark still sends the reader's `confirmV` in message 2; the design sends it in message 4, after the controller's tag
+  has verified.
 - The controller's cost (keygen, decapsulation, SPAKE2+ prover) is not measured here; it runs on a larger processor.
 
 ## Next: the real board

@@ -11,12 +11,10 @@ if [ ! -d deps/STM32CubeH5/.git ]; then
 fi
 git -C deps/STM32CubeH5 checkout -q "$CUBE_COMMIT"
 git -C deps/STM32CubeH5 submodule update --init --depth 1 Drivers/CMSIS/Device/ST/STM32H5xx Drivers/STM32H5xx_HAL_Driver
-if [ ! -d deps/mbedtls/.git ]; then
-  git clone --depth 1 --branch v3.6.2 https://github.com/Mbed-TLS/mbedtls deps/mbedtls
-fi
 pin() { # dir url tag commit
   [ -d "deps/$1/.git" ] || git clone -q --depth 1 --branch "$3" "$2" "deps/$1"
   [ "$(git -C "deps/$1" rev-parse HEAD)" = "$4" ] || { echo "$1: not the pinned commit" >&2; exit 1; }
 }
+pin mbedtls https://github.com/Mbed-TLS/mbedtls.git v3.6.2 107ea89daaefb9867ea9121002fbbdf926780e98
 pin mlkem-native https://github.com/pq-code-package/mlkem-native.git v2.0.0 d1b2fe782888bdb761a50336012923180be7f502
 echo "deps ready"

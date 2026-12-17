@@ -33,5 +33,5 @@ void pd_run(pd_env *env);
 
 /* The reader's test registration record (from pair_record.h) */
 extern const uint8_t PAIR_REC_W0[32], PAIR_REC_L[64];
-extern const char PAIR_REC_CONTEXT[], PAIR_REC_ID_PROVER[], PAIR_REC_ID_VERIFIER[], PAIR_REC_CODE[];
+extern const char PAIR_REC_CONTEXT_HYBRID[], PAIR_REC_CONTEXT_PLAIN[], PAIR_REC_ID_PROVER[], PAIR_REC_ID_VERIFIER[], PAIR_REC_CODE[];
 #endif

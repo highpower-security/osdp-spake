@@ -27,9 +27,9 @@ size_t osdp_frame(uint8_t *out, size_t cap, uint8_t addr, uint8_t ctrl, uint8_t 
     out[1] = addr;
     out[2] = (uint8_t)len;               /* length, low byte first */
     out[3] = (uint8_t)(len >> 8);
-    out[4] = ctrl;                       /* sequence number, CRC flag */
+    out[4] = ctrl | 0x04;                /* ctrl = sequence number (bits 0-1); bit 2 = CRC-16 */
     out[5] = cmd;
-    memcpy(&out[6], data, n);
+    if (n) memcpy(&out[6], data, n);
     uint16_t crc = osdp_crc16(out, 6 + n);
     out[6 + n] = (uint8_t)crc;
     out[7 + n] = (uint8_t)(crc >> 8);

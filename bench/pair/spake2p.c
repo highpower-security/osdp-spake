@@ -12,7 +12,7 @@
  *   SPAKE2+ alone:  K_confirmP || K_confirmV = HKDF(nil, K_main, "ConfirmationKeys"),
  *                   K_shared = HKDF(nil, K_main, "SharedKey")
  *   hybrid:         ct, ss = ML-KEM-768.Encaps(ek)
- *                   PRK = HMAC-SHA256(key = K_main, ss)                       (HKDF-Extract)
+ *                   PRK = HMAC-SHA256(key = "OSDP-PAIR extract v0", K_main || ss)   (HKDF-Extract)
  *                   K_confirmP || K_confirmV || K_shared
  *                       = HKDF-Expand(PRK, "OSDP-PAIR SPAKE2+ ML-KEM-768 v0" || SHA-256(ek || ct), 96)
  *   confirmV = HMAC(K_confirmV, X); expected confirmP = HMAC(K_confirmP, Y)
@@ -25,6 +25,8 @@
 #include "spake2p.h"
 #include "spake2p_vectors.h"
 #include "mbedtls/sha256.h"
+#include "mbedtls/platform_util.h"
+#define zeroize(p, n) mbedtls_platform_zeroize((p), (n))   /* memset that the compiler may not remove */
 
 const uint8_t PAIR_P256_N[32] = {
   0xff,0xff,0xff,0xff,0x00,0x00,0x00,0x00,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
@@ -46,6 +48,7 @@ static const uint8_t SP_N[64] = {
   0x07,0xd6,0x0a,0xa6,0xbf,0xad,0xe4,0x50,0x08,0xa6,0x36,0x33,0x7f,0x51,0x68,0xc6,
   0x4d,0x9b,0xd3,0x60,0x34,0x80,0x8c,0xd5,0x64,0x49,0x0b,0x1e,0x65,0x6e,0xdb,0xe7 };
 static const char HYBRID_LABEL[] = "OSDP-PAIR SPAKE2+ ML-KEM-768 v0";
+static const char HYBRID_SALT[] = "OSDP-PAIR extract v0";
 
 /* ---- SHA-256, HMAC, HKDF, PBKDF2 (Mbed TLS's SHA-256 underneath) ---- */
 void pair_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *msg, size_t msg_len, uint8_t out[32])
@@ -59,37 +62,44 @@ void pair_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *msg, si
   for (int i = 0; i < 64; i++) pad[i] = k[i] ^ 0x5c;
   mbedtls_sha256_starts(&c, 0); mbedtls_sha256_update(&c, pad, 64);
   mbedtls_sha256_update(&c, inner, 32); mbedtls_sha256_finish(&c, out); mbedtls_sha256_free(&c);
-  memset(k, 0, sizeof k); memset(inner, 0, sizeof inner);
+  zeroize(k, sizeof k); zeroize(inner, sizeof inner); zeroize(pad, sizeof pad);
 }
 
-static void hkdf_expand(const uint8_t prk[32], const uint8_t *info, size_t info_len, uint8_t *out, size_t out_len)
+#define HKDF_INFO_MAX 128
+static int hkdf_expand(const uint8_t prk[32], const uint8_t *info, size_t info_len, uint8_t *out, size_t out_len)
 {
-  uint8_t t[32], buf[32 + 128 + 1]; size_t tl = 0; uint8_t i = 1;
+  uint8_t t[32], buf[32 + HKDF_INFO_MAX + 1]; size_t tl = 0; uint8_t i = 1;
+  if (info_len > HKDF_INFO_MAX || out_len > 255 * 32) return -1;
   while (out_len) {
     size_t n = 0;
     memcpy(buf, t, tl); n += tl;
-    memcpy(buf + n, info, info_len); n += info_len;          /* info is at most 128 bytes here */
+    memcpy(buf + n, info, info_len); n += info_len;
     buf[n++] = i++;
     pair_hmac_sha256(prk, 32, buf, n, t); tl = 32;
     size_t c = out_len < 32 ? out_len : 32;
     memcpy(out, t, c); out += c; out_len -= c;
   }
+  zeroize(t, sizeof t); zeroize(buf, sizeof buf);
+  return 0;
 }
 
-void pair_hkdf_sha256(const uint8_t *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len,
+int pair_hkdf_sha256(const uint8_t *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len,
                       const uint8_t *info, size_t info_len, uint8_t *out, size_t out_len)
 {
   static const uint8_t zero[32];
   uint8_t prk[32];
   if (!salt) { salt = zero; salt_len = 32; }
   pair_hmac_sha256(salt, salt_len, ikm, ikm_len, prk);
-  hkdf_expand(prk, info, info_len, out, out_len);
+  int e = hkdf_expand(prk, info, info_len, out, out_len);
+  zeroize(prk, sizeof prk);
+  return e;
 }
 
-void pair_pbkdf2_sha256(const uint8_t *pw, size_t pw_len, const uint8_t *salt, size_t salt_len,
+int pair_pbkdf2_sha256(const uint8_t *pw, size_t pw_len, const uint8_t *salt, size_t salt_len,
                         uint32_t iterations, uint8_t *out, size_t out_len)
 {
   uint8_t u[32], t[32], s[64 + 4];
+  if (salt_len > 64 || iterations < 1) return -1;
   for (uint32_t block = 1; out_len; block++) {
     memcpy(s, salt, salt_len);
     s[salt_len] = (uint8_t)(block >> 24); s[salt_len + 1] = (uint8_t)(block >> 16);
@@ -99,6 +109,8 @@ void pair_pbkdf2_sha256(const uint8_t *pw, size_t pw_len, const uint8_t *salt, s
     size_t c = out_len < 32 ? out_len : 32;
     memcpy(out, t, c); out += c; out_len -= c;
   }
+  zeroize(u, sizeof u); zeroize(t, sizeof t);
+  return 0;
 }
 
 /* ---- scalars ---- */
@@ -166,24 +178,25 @@ int spake2p_verifier_respond(const pair_ec *ec, const spake2p_record *rec, const
   if (ek) {
     if (pair_mlkem768_enc(out->kem_ct, ss, ek)) return -8;
     c = pair_cycles(); t->kem_encaps = c - s; s = c;
-    uint8_t prk[32], info[sizeof HYBRID_LABEL - 1 + 32], th[32];
+    uint8_t prk[32], ikm[64], info[sizeof HYBRID_LABEL - 1 + 32], th[32];
     mbedtls_sha256_context x; mbedtls_sha256_init(&x); mbedtls_sha256_starts(&x, 0);
     mbedtls_sha256_update(&x, ek, MLKEM768_EK); mbedtls_sha256_update(&x, out->kem_ct, MLKEM768_CT);
     mbedtls_sha256_finish(&x, th); mbedtls_sha256_free(&x);
     memcpy(info, HYBRID_LABEL, sizeof HYBRID_LABEL - 1); memcpy(info + sizeof HYBRID_LABEL - 1, th, 32);
-    pair_hmac_sha256(k_main, 32, ss, 32, prk);                                  /* HKDF-Extract(salt = K_main, ss) */
-    hkdf_expand(prk, info, sizeof info, keys, 96);
-    memset(prk, 0, sizeof prk); memset(ss, 0, sizeof ss);
+    memcpy(ikm, k_main, 32); memcpy(ikm + 32, ss, 32);
+    pair_hmac_sha256((const uint8_t *)HYBRID_SALT, sizeof HYBRID_SALT - 1, ikm, 64, prk);   /* HKDF-Extract(salt = label, ikm = K_main || ss) */
+    if (hkdf_expand(prk, info, sizeof info, keys, 96)) return -9;
+    zeroize(prk, sizeof prk); zeroize(ikm, sizeof ikm); zeroize(ss, sizeof ss);
   } else {
-    pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"ConfirmationKeys", 16, keys, 64);
-    pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"SharedKey", 9, keys + 64, 32);
+    if (pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"ConfirmationKeys", 16, keys, 64)) return -9;
+    if (pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"SharedKey", 9, keys + 64, 32)) return -9;
   }
   pair_hmac_sha256(keys + 32, 32, shareP, SPAKE2P_PT, out->confirmV);           /* confirmV = MAC(K_confirmV, shareP) */
   pair_hmac_sha256(keys, 32, out->shareV, SPAKE2P_PT, out->expect_confirmP);    /* expected MAC(K_confirmP, shareV) */
   memcpy(out->k_shared, keys + 64, 32);
   c = pair_cycles(); t->keys = c - s; t->total = c - c0;
-  memset(y, 0, sizeof y); memset(keys, 0, sizeof keys); memset(k_main, 0, sizeof k_main);
-  memset(Z, 0, sizeof Z); memset(V, 0, sizeof V);
+  zeroize(y, sizeof y); zeroize(keys, sizeof keys); zeroize(k_main, sizeof k_main);
+  zeroize(Z, sizeof Z); zeroize(V, sizeof V); zeroize(negw0, sizeof negw0);
   return 0;
 }
 

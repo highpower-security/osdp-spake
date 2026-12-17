@@ -6,24 +6,24 @@
  "reader_steps_cycles": {
   "check_x": 48051,
   "share_y": 66665328,
-  "t_point": 49701806,
+  "t_point": 49701807,
   "z_point": 48426641,
   "v_point": 48399399,
-  "transcript": 90994,
-  "kem_encaps": 2802291,
-  "keys": 551086,
-  "total": 216686004
+  "transcript": 90995,
+  "kem_encaps": 2802496,
+  "keys": 562324,
+  "total": 216697449
  },
- "reader_selftest_cycles": 213806412,
+ "reader_selftest_cycles": 213810781,
  "mlkem768_cycles": {
   "keypair": 2220396,
   "enc": 2801536,
-  "dec": 3480065
+  "dec": 3480063
  },
  "reader_mem": {
   "static_ram_bytes": 7456,
   "heap_peak_bytes": 3404,
-  "stack_peak_bytes": 18232
+  "stack_peak_bytes": 18296
  },
  "mlkem_all_ops_mem": {
   "static_ram_bytes": 7456,
@@ -38,6 +38,6 @@
  "spake2p_mem": {
   "static_ram_bytes": 7456,
   "heap_peak_bytes": 3404,
-  "stack_peak_bytes": 2344
+  "stack_peak_bytes": 2408
  }
 }

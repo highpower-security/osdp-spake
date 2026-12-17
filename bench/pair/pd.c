@@ -73,7 +73,7 @@ static void queue_out(uint8_t type, const uint8_t *data, size_t n)
 static void report(void)
 {
   char *s = (char *)out_buf; size_t n = 0, cap = sizeof out_buf;
-#define R(...) n += (size_t)snprintf(s + n, cap - n, __VA_ARGS__)
+#define R(...) do { int w_ = snprintf(s + n, cap - n, __VA_ARGS__); if (w_ > 0) n = ((size_t)w_ < cap - n) ? n + (size_t)w_ : cap - 1; } while (0)
   R("platform=%s\nmhz=%lu\nbackend=%s\nhybrid=%d\nmax_packet=%u\n", E->platform, (unsigned long)E->mhz,
     backend_hw && E->ec_hw ? E->ec_hw->name : E->ec_sw->name, hybrid, max_packet);
   R("selftest_sw=%d\nselftest_hw=%d\nbuild=%s\n", E->selftest_sw, E->selftest_hw, E->build ? E->build : "native");
@@ -113,7 +113,8 @@ static void handle_message(void)
     clk_status = (in_have >= 3 && E->set_clock) ? E->set_clock((uint32_t)(in_buf[0] | in_buf[1] << 8), in_buf[2] != 0) : -1;
     break;
   case 0x02: { /* MSG1 */
-    spake2p_record rec = { (const uint8_t *)PAIR_REC_CONTEXT, strlen(PAIR_REC_CONTEXT), (const uint8_t *)PAIR_REC_ID_PROVER,
+    const char *ctx = hybrid ? PAIR_REC_CONTEXT_HYBRID : PAIR_REC_CONTEXT_PLAIN;      /* the mode is part of the context */
+    spake2p_record rec = { (const uint8_t *)ctx, strlen(ctx), (const uint8_t *)PAIR_REC_ID_PROVER,
                            strlen(PAIR_REC_ID_PROVER), (const uint8_t *)PAIR_REC_ID_VERIFIER, strlen(PAIR_REC_ID_VERIFIER), {0}, {0} };
     memcpy(rec.w0, PAIR_REC_W0, 32); memcpy(rec.L, PAIR_REC_L, 64);
     size_t need = SPAKE2P_PT + (hybrid ? MLKEM768_EK : 0);
@@ -132,7 +133,7 @@ static void handle_message(void)
     { uint8_t st = (uint8_t)paired; queue_out(0x84, &st, 1); }
     break;
   case 0x04: break;   /* BLOB: discarded */
-  case 0x05: queue_out(0x85, NULL, (uint16_t)(in_buf[0] | in_buf[1] << 8)); break;   /* BLOB of any length, made as it is sent */
+  case 0x05: if (in_have >= 2) queue_out(0x85, NULL, (uint16_t)(in_buf[0] | in_buf[1] << 8)); break;   /* BLOB of any length, made as it is sent */
   case 0x06: report(); break;
   }
 }
@@ -146,7 +147,7 @@ static void handle_packet(const uint8_t *p, size_t len)
   if (cmd == 0x60) {                                       /* osdp_POLL */
     if (out_ready && out_sent < out_total) {
       size_t room = max_packet - 6 - 2 - 8, n = out_total - out_sent; if (n > room) n = room;
-      uint8_t r[MAXPKT]; memcpy(r, VC, 3); r[3] = out_type; r[4] = (uint8_t)out_sent; r[5] = (uint8_t)(out_sent >> 8);
+      static uint8_t r[MAXPKT]; memcpy(r, VC, 3);   /* static: not part of the measured stack */ r[3] = out_type; r[4] = (uint8_t)out_sent; r[5] = (uint8_t)(out_sent >> 8);
       r[6] = (uint8_t)out_total; r[7] = (uint8_t)(out_total >> 8);
       if (out_generated) for (size_t i = 0; i < n; i++) r[8 + i] = (uint8_t)(out_sent + i); else memcpy(r + 8, out_buf + out_sent, n);
       out_sent = (uint16_t)(out_sent + n); if (out_sent >= out_total) out_ready = 0;

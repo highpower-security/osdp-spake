@@ -55,9 +55,9 @@ int spake2p_check_confirmP(const spake2p_result *r, const uint8_t confirmP[32]);
 
 /* HMAC-SHA256, HKDF-SHA256 and PBKDF2-HMAC-SHA256 (also used for the keypad-code timing). */
 void pair_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *msg, size_t msg_len, uint8_t out[32]);
-void pair_hkdf_sha256(const uint8_t *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len,
+int pair_hkdf_sha256(const uint8_t *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len,
                       const uint8_t *info, size_t info_len, uint8_t *out, size_t out_len);
-void pair_pbkdf2_sha256(const uint8_t *pw, size_t pw_len, const uint8_t *salt, size_t salt_len,
+int pair_pbkdf2_sha256(const uint8_t *pw, size_t pw_len, const uint8_t *salt, size_t salt_len,
                         uint32_t iterations, uint8_t *out, size_t out_len);
 
 /* RFC 9383's P-256 test vector, run with the given back end: 0 if every value matches. */

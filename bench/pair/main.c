@@ -122,10 +122,13 @@ static int clock_set(uint32_t mhz)
 
 static int set_clock(uint32_t mhz, int icache)
 {
-  ICACHE->CR &= ~ICACHE_CR_EN;                       /* off while the clock changes; invalidates it */
+  /* check the request before touching the clock tree: a bad value must leave the board as it was */
+  if (mhz != 250 && mhz != 120 && mhz != 64 && mhz != 32 && mhz != 16 && mhz != 8 && mhz != 4) return -1;
+  HAL_ICACHE_Disable();                              /* disabling starts an automatic invalidate: wait for it */
+  HAL_ICACHE_WaitForInvalidateComplete();
   int e = clock_set(mhz);
   if (!e) { extern pd_env *board_env; board_env->mhz = mhz; }
-  if (icache) { ICACHE->CR |= ICACHE_CR_EN; }
+  if (icache) HAL_ICACHE_Enable();
   return e;
 }
 static void hw_status(uint32_t *ws, uint32_t *ic) { *ws = (FLASH->ACR & FLASH_ACR_LATENCY) >> FLASH_ACR_LATENCY_Pos; *ic = (ICACHE->CR & ICACHE_CR_EN) ? 1 : 0; }

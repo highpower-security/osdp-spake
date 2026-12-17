@@ -15,7 +15,7 @@ import spake2plus as s
 from kyber_py.ml_kem import ML_KEM_768
 
 # Must match pair/gen_record.py
-CODE, CONTEXT, ID_P, ID_V = b"20261215", b"OSDP-SC3 pairing benchmark v0", b"ACU", b"HPSP-H573-BENCH"
+CODE, ID_P, ID_V = b"20261215", b"ACU", b"HPSP-H573-BENCH"
 VC = b"HPS"; SOM = 0x53; ADDR = 0x01
 
 def crc16(b):
@@ -104,7 +104,7 @@ def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
     msg2 = link.receive_message(0x82)
     t1 = time.monotonic()
     Y = s.dec(msg2[:65]); confirmV = msg2[65:97]
-    TT, Z, V = s.prover_finish(CONTEXT, ID_P, ID_V, w0, w1, x, X, Y)
+    TT, Z, V = s.prover_finish(s.CONTEXT_HYBRID if hybrid else s.CONTEXT_PLAIN, ID_P, ID_V, w0, w1, x, X, Y)
     k_main = s.sha256(TT)
     if hybrid:
         ct = msg2[97:97 + 1088]; ss = ML_KEM_768.decaps(dk, ct)

@@ -108,11 +108,13 @@ def verifier_respond(ctx, id_p, id_v, w0, L, X, y=None):
 
 # ---- the hybrid: SPAKE2+ key bound with an ML-KEM-768 shared secret ----
 HYBRID_LABEL = b"OSDP-PAIR SPAKE2+ ML-KEM-768 v0"
+HYBRID_SALT = b"OSDP-PAIR extract v0"
+CONTEXT_HYBRID, CONTEXT_PLAIN = b"OSDP-PAIR v0 hybrid", b"OSDP-PAIR v0 plain"   # the mode is part of the SPAKE2+ context
 def hybrid_keys(k_main, ss_kem, ek, ct):
     """Hybrid key schedule (this benchmark's own, not a standard): the SPAKE2+ K_main and the ML-KEM
     shared secret are combined, bound to the ML-KEM public key and ciphertext, and the confirmation
     keys and the final key both come from the result. Breaking either half alone gives nothing."""
-    prk = hmac.new(k_main, ss_kem, hashlib.sha256).digest()             # HKDF-Extract(salt=K_main, ikm=ss)
+    prk = hmac.new(HYBRID_SALT, k_main + ss_kem, hashlib.sha256).digest()   # HKDF-Extract(salt=label, ikm=K_main || ss)
     th = sha256(ek + ct)
     okm = hkdf_expand(prk, HYBRID_LABEL + th, 96)                       # HKDF-Expand(PRK, label || SHA-256(ek || ct))
     return okm[:32], okm[32:64], okm[64:96]                            # K_confirmP, K_confirmV, K_shared

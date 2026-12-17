@@ -82,8 +82,7 @@ def run(mode, ek=b""):
     i = end - RAM
     while i + 4 <= RAMLEN and ram[i:i + 4] != b"\xA5" * 4: i += 4          # dirty words just above end = the heap
     heap_end = i
-    while i + 4 <= RAMLEN and ram[i:i + 64] == b"\xA5" * 64: i += 4        # the painted gap
-    # (a coarse, safe scan: find the first dirty word above the gap)
+    # the stack's low end: the first dirty word above the painted gap
     j = heap_end
     while j + 4 <= RAMLEN and ram[j:j + 4] == b"\xA5" * 4: j += 4
     stack_lo = j
@@ -110,9 +109,11 @@ w0 = int.from_bytes(parse_hex(vec, "TV_W0"), "big"); Lp = sp.dec(parse_hex(vec, 
 Y, TT, Z, V = sp.verifier_respond(ctx, b"client", b"server", w0, Lp, X, y=y)
 shareV, k_shared, ct = out1[:65], out1[0x50:0x70], out1[0x80:0x80 + 1088]
 ss = ML_KEM_768.decaps(dk, ct)
-_, _, ks_expected = sp.hybrid_keys(sp.sha256(TT), ss, ek, ct)
-interop = shareV == sp.enc(Y) and k_shared == ks_expected
-print(f"  hybrid interop with the Python controller (shareV, ML-KEM decapsulation, K_shared): {'OK' if interop else 'MISMATCH'}")
+kcp, kcv, ks_expected = sp.hybrid_keys(sp.sha256(TT), ss, ek, ct)
+confirmV, expect_confirmP = out1[0x4C0:0x4E0], out1[0x4E0:0x500]
+interop = (shareV == sp.enc(Y) and k_shared == ks_expected and confirmV == sp.mac(kcv, sp.enc(X))
+           and expect_confirmP == sp.mac(kcp, sp.enc(Y)))
+print(f"  hybrid interop with the Python controller (shareV, ML-KEM decapsulation, K_shared, confirmV, expected confirmP): {'OK' if interop else 'MISMATCH'}")
 cyc_total = steps["total"]
 print(f"  RFC 9383 vector on M0 code: {'pass' if r1[1] == 0 else 'FAIL %d' % r1[1]};  ML-KEM round trip: {'equal' if r2[9] else 'DIFFERENT'}")
 for k in names[:-1]: print(f"    reader step {k:11}{steps[k]:>14,} cycles")

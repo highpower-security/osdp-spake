@@ -2,7 +2,7 @@
 
 Dec 16, 2026 · Dan DeMerchant, Highpower Security Products
 
-Pairing gives a new reader and its controller a shared 256-bit secret without sending any key over the bus, and the result stays safe if a quantum computer later breaks elliptic-curve math. The C code below is an illustrative sketch of how it could be implemented over OSDP on RS-485. Function names in the SPAKE2+ and framing sections follow the benchmark firmware (pull request 40, not yet merged). The key schedule and the AES-256 channel are this document’s own design, not an adopted OSDP, IETF or SIA standard. Secure Channel 3 itself is still a committee proposal. Section 9 lists the known limits of this sketch.
+Pairing gives a new reader and its controller a shared 256-bit secret without sending any key over the bus, and the result stays safe if a quantum computer later breaks elliptic-curve math. The C code below is an illustrative sketch of how it could be implemented over OSDP on RS-485. Function names in the SPAKE2+ and framing sections follow the benchmark firmware in `bench/pair/`. The key schedule and the AES-256 channel are this document’s own design, not an adopted OSDP, IETF or SIA standard. Secure Channel 3 itself is still a committee proposal. Section 9 lists the known limits of this sketch.
 
 ## 1. What pairing does
 
@@ -57,9 +57,9 @@ size_t osdp_frame(uint8_t *out, size_t cap, uint8_t addr, uint8_t ctrl, uint8_t 
     out[1] = addr;
     out[2] = (uint8_t)len;               /* length, low byte first */
     out[3] = (uint8_t)(len >> 8);
-    out[4] = ctrl;                       /* sequence number, CRC flag */
+    out[4] = ctrl | 0x04;                /* ctrl = sequence number (bits 0-1); bit 2 = CRC-16 */
     out[5] = cmd;
-    memcpy(&out[6], data, n);
+    if (n) memcpy(&out[6], data, n);
     uint16_t crc = osdp_crc16(out, 6 + n);
     out[6 + n] = (uint8_t)crc;
     out[7 + n] = (uint8_t)(crc >> 8);
@@ -74,13 +74,16 @@ The packet size is not fixed. The reader reports its receive buffer in its capab
 ```c
 #define FRAG_HDR_LEN 7
 #define MAX_PKT      256
+#define OSDP_OVERHEAD 8   /* SOM, address, length (2), control, command, CRC (2) */
+#define BUSY_POLL_MAX 400 /* osdp_BUSY polls allowed per fragment: sized for the slowest reader's P-256 time */
 
 /* Controller side: send one logical message as fragments, one per poll.
    Fragment header: vendor code (3), type (1), index (2, little-endian), last-fragment flag (1). */
 int send_message(uint8_t addr, uint8_t type, const uint8_t *msg, size_t n, size_t max_data)
 {
-    uint8_t buf[MAX_PKT], body[MAX_PKT];
-    if (max_data > sizeof body || max_data <= FRAG_HDR_LEN + 1) return -1;   /* max_data comes from osdp_PDCAP */
+    uint8_t buf[MAX_PKT], body[MAX_PKT - OSDP_OVERHEAD];
+    /* max_data = the reader's ReceiveBufferSize from osdp_PDCAP (a whole packet) minus OSDP_OVERHEAD */
+    if (max_data > sizeof body || max_data <= FRAG_HDR_LEN + 1) return -1;
     size_t chunk = max_data - FRAG_HDR_LEN;                                  /* payload bytes per fragment */
     uint16_t idx = 0;
     for (size_t off = 0; off < n; off += chunk, idx++) {
@@ -93,10 +96,13 @@ int send_message(uint8_t addr, uint8_t type, const uint8_t *msg, size_t n, size_
         uint8_t ctrl = next_seq();                           /* new sequence number for a new packet only */
         size_t len = osdp_frame(buf, sizeof buf, addr, ctrl, CMD_MFG, body, FRAG_HDR_LEN + m);
         if (len == 0) return -1;
-        for (int tries = 0; ; tries++) {
+        int tries = 0, busy = 0;
+        for (;;) {
             uart_write(buf, len);                            /* a retry resends the same bytes and sequence number */
-            if (wait_reply_ok(idx)) break;                   /* osdp_BUSY means: wait and poll again */
-            if (tries == 3) return -2;                       /* give up; counts as a failed pairing */
+            int r = wait_reply(idx);                         /* REPLY_OK, REPLY_BUSY, or REPLY_BAD (timeout, bad CRC) */
+            if (r == REPLY_OK) break;
+            if (r == REPLY_BUSY) { if (++busy > BUSY_POLL_MAX) return -3; continue; }   /* working: poll again; not a retry */
+            if (++tries > 3) return -2;                      /* give up; counts as a failed pairing */
         }
     }
     return 0;
@@ -120,6 +126,9 @@ Every pairing attempt gives an attacker one test of one code guess. The reader t
 ```c
 /* Reader (SPAKE2+ verifier). API as in pair/spake2p.h of the benchmark firmware. */
 static const char CTX[] = "OSDP-PAIR v0 hybrid";   /* the mode is part of the SPAKE2+ context */
+/* id_prover: the controller's name; id_verifier: this reader's identity from osdp_ID (vendor code, model, serial number),
+   so a registration record only works for the reader it was made for. */
+static spake2p_result out;                           /* kept from message 1 until message 3 (or a reject) */
 
 int on_message1(const uint8_t shareP[65], const uint8_t *ek /* 1184 B, or NULL */)
 {
@@ -132,13 +141,12 @@ int on_message1(const uint8_t shareP[65], const uint8_t *ek /* 1184 B, or NULL *
         .id_verifier = id_v, .id_verifier_len = id_v_len,
         /* w0[32] and L[64] are loaded from flash (the registration record) */
     };
-    spake2p_result out;
     spake2p_timing t;
 
     int rc = spake2p_verifier_respond(ec, &rec, shareP, ek,
                                       NULL,            /* NULL = random y (a fixed y is for test vectors only) */
                                       &out, &t);
-    if (rc != 0) return PAIR_REJECT;                   /* bad point or failed step; the attempt stays counted */
+    if (rc != 0) { secure_zero(&out, sizeof out); return PAIR_REJECT; }   /* bad point or failed step; the attempt stays counted */
 
     /* Message 2 = out.shareV (Y) + out.kem_ct (ct). out.confirmV is NOT sent yet.
        Keep out.expect_confirmP and out.k_shared in RAM until message 3 arrives. */
@@ -154,6 +162,7 @@ if (!ec_point_valid(X)) return -1;           /* on curve, not infinity */
 random_scalar(y);                            /* from a hardware or DRBG source */
 ec_mul(Y, y, G);       ec_mul(T, w0, N);   ec_add(Y, Y, T);        /* shareV */
 ec_mul(T, w0, M);      ec_sub(T, X, T);    ec_mul(Z, y, T);        /* Z = y*(X - w0*M) */
+                                                                   /* ec_sub must reject the point at infinity (X = w0*M) */
 ec_mul(V, y, L);                                                   /* V = y*L */
 transcript_hash(K_main, ctx, id_p, id_v, M, N, X, Y, Z, V, w0);    /* SHA-256 */
 ```
@@ -175,7 +184,7 @@ The reader therefore does one encapsulation only. It never generates a key pair 
 | 3 | controller to reader | confirmP (32 B) | 32 B |
 | 4 | reader to controller | confirmV (32 B), sent only after confirmP verified | 32 B |
 
-The four messages add up to 2,466 bytes of payload. The benchmark’s native test run showed 2,467 bytes, which matches.
+The four messages add up to 2,466 bytes of payload. The benchmark’s native test run showed 2,467 bytes. The one-byte difference is in message 4: the benchmark still sends the reader’s 32-byte confirmV in message 2 and uses message 4 for a one-byte status, while the design sends confirmV in message 4 only after the controller’s tag has verified.
 
 The benchmark firmware sent the reader’s confirmation in message 2. The order above is the safer one (section 6) and moves the same 32 bytes to message 4, so the total does not change. The reader refuses to continue if message 1 arrives without ek, so a man in the middle cannot strip ML-KEM and force plain SPAKE2+. The mode is also part of the SPAKE2+ context string, so a downgrade would produce different keys and fail confirmation.
 
@@ -214,11 +223,12 @@ The SPAKE2+ transcript hash gives K\_main. The ML-KEM secret ss is mixed in so t
 
 ```c
 /* HKDF-Expand (RFC 5869) from HMAC-SHA256; pair_hmac_sha256 is declared in spake2p.h. */
-static void hkdf_expand(const uint8_t prk[32], const uint8_t *info, size_t info_len,
-                        uint8_t *okm, size_t okm_len)
+static int hkdf_expand(const uint8_t prk[32], const uint8_t *info, size_t info_len,
+                       uint8_t *okm, size_t okm_len)
 {
     uint8_t t[32], msg[32 + 160 + 1];
     size_t tlen = 0;
+    if (info_len > 160 || okm_len > 255 * 32) return -1;
     for (uint8_t i = 1; okm_len; i++) {
         memcpy(msg, t, tlen);
         memcpy(msg + tlen, info, info_len);
@@ -228,9 +238,11 @@ static void hkdf_expand(const uint8_t prk[32], const uint8_t *info, size_t info_
         size_t n = okm_len < 32 ? okm_len : 32;
         memcpy(okm, t, n); okm += n; okm_len -= n;
     }
+    secure_zero(t, sizeof t); secure_zero(msg, sizeof msg);
+    return 0;
 }
 
-void hybrid_keys(const uint8_t K_main[32], const uint8_t ss[32],
+int hybrid_keys(const uint8_t K_main[32], const uint8_t ss[32],
                  const uint8_t ek[1184], const uint8_t ct[1088],
                  uint8_t Kp[32], uint8_t Kv[32], uint8_t Kshared[32])
 {
@@ -241,19 +253,28 @@ void hybrid_keys(const uint8_t K_main[32], const uint8_t ss[32],
     pair_hmac_sha256((const uint8_t *)salt, sizeof salt - 1, ikm, 64, prk);   /* HKDF-Extract, step 1 */
     memcpy(info, label, sizeof label - 1);
     sha256_2(info + sizeof label - 1, ek, 1184, ct, 1088);                     /* SHA-256(ek || ct) */
-    hkdf_expand(prk, info, sizeof info, okm, 96);                              /* steps 2 and 3 */
-    memcpy(Kp, okm, 32); memcpy(Kv, okm + 32, 32); memcpy(Kshared, okm + 64, 32);
+    int rc = hkdf_expand(prk, info, sizeof info, okm, 96);                     /* steps 2 and 3 */
+    if (rc == 0) { memcpy(Kp, okm, 32); memcpy(Kv, okm + 32, 32); memcpy(Kshared, okm + 64, 32); }
     secure_zero(ikm, sizeof ikm); secure_zero(prk, sizeof prk); secure_zero(okm, sizeof okm);
+    return rc;
 }
 
 /* Reader, on receiving message 3 (confirmP). The attempt was already counted in on_message1(). */
 int on_message3(const uint8_t confirmP[32])
 {
-    if (!spake2p_check_confirmP(&out, confirmP))      /* constant-time compare */
+    if (!spake2p_check_confirmP(&out, confirmP)) {    /* constant-time compare */
+        secure_zero(&out, sizeof out);
         return PAIR_REJECT;                           /* the count stays; at the limit, pairing locks */
-    send_message4(out.confirmV);                      /* the reader's tag goes out only now */
-    flash_store_key(KEY_SC3_BASE, out.k_shared, key_version);   /* 256-bit base key, never sent */
+    }
+    /* Commit first, then answer. A power loss after the store leaves the reader paired and the controller
+       not: it simply pairs again. The other order could leave the controller paired and the reader with no key.
+       The flash write takes a while: reply osdp_BUSY to polls until it is done. */
+    if (flash_store_key(KEY_SC3_BASE, out.k_shared, key_version) != 0) {   /* 256-bit base key, never sent */
+        secure_zero(&out, sizeof out);
+        return PAIR_REJECT;
+    }
     flash_clear_attempts();                           /* cleared only after a verified pairing */
+    send_message4(out.confirmV);                      /* the reader's tag goes out only now */
     secure_zero(&out, sizeof out);
     return PAIR_OK;
 }
@@ -279,21 +300,34 @@ typedef struct {
     uint32_t sid_tx, sid_rx;              /* direction + session id */
     uint64_t ctr_tx;                      /* next counter to send */
     uint64_t ctr_rx;                      /* next counter expected */
+    uint8_t last_tag[8];                  /* tag of the last good packet, to recognize a retry of it */
 } sc3_session;
 
-void sc3_open(sc3_session *s, const uint8_t Kshared[32],
-              const uint8_t rndA[16], const uint8_t rndB[16], int is_reader)
+/* session_no: a counter kept in flash and incremented BEFORE every open, so that even if a weak random source
+   repeats RndA and RndB, the session key (and so the nonce space) is new. key_version: which base key. */
+int sc3_open(sc3_session *s, const uint8_t Kshared[32],
+             const uint8_t rndA[16], const uint8_t rndB[16], int is_reader,
+             uint32_t session_no, uint32_t key_version)
 {
-    uint8_t info[11 + 32], okm[64];
+    uint8_t info[11 + 32 + 8], okm[64];
+    int rc;
     memcpy(info, "SC3 session", 11);
     memcpy(info + 11, rndA, 16); memcpy(info + 27, rndB, 16);
-    hkdf_expand(Kshared, info, sizeof info, okm, 64);   /* okm[0..31] controller->reader, [32..63] back */
+    for (int i = 0; i < 4; i++) { info[43 + i] = (uint8_t)(session_no >> (8 * i)); info[47 + i] = (uint8_t)(key_version >> (8 * i)); }
+    if (hkdf_expand(Kshared, info, sizeof info, okm, 64)) return -1;   /* okm[0..31] controller->reader, [32..63] back */
     mbedtls_ccm_init(&s->ccm_tx); mbedtls_ccm_init(&s->ccm_rx);
-    mbedtls_ccm_setkey(&s->ccm_tx, MBEDTLS_CIPHER_ID_AES, okm + (is_reader ? 32 : 0), 256);
-    mbedtls_ccm_setkey(&s->ccm_rx, MBEDTLS_CIPHER_ID_AES, okm + (is_reader ? 0 : 32), 256);
+    rc = mbedtls_ccm_setkey(&s->ccm_tx, MBEDTLS_CIPHER_ID_AES, okm + (is_reader ? 32 : 0), 256);
+    if (rc == 0) rc = mbedtls_ccm_setkey(&s->ccm_rx, MBEDTLS_CIPHER_ID_AES, okm + (is_reader ? 0 : 32), 256);
     s->sid_tx = is_reader ? 2 : 1; s->sid_rx = is_reader ? 1 : 2;
-    s->ctr_tx = s->ctr_rx = 0;
+    s->ctr_tx = s->ctr_rx = 0; memset(s->last_tag, 0, sizeof s->last_tag);
     secure_zero(okm, sizeof okm);
+    return rc;
+}
+
+void sc3_close(sc3_session *s)
+{
+    mbedtls_ccm_free(&s->ccm_tx); mbedtls_ccm_free(&s->ccm_rx);
+    secure_zero(s, sizeof *s);
 }
 
 static void make_nonce(uint8_t n[12], uint32_t sid, uint64_t ctr)
@@ -320,14 +354,16 @@ int sc3_open_pkt(sc3_session *s, const uint8_t *hdr, size_t hl, const uint8_t ct
 {
     uint8_t nonce[12];
     uint16_t lo = (uint16_t)(ctr_lo[0] | (ctr_lo[1] << 8));
-    if (lo == (uint16_t)(s->ctr_rx - 1))
-        return SC3_DUPLICATE;       /* a retry of the last packet: the caller resends its cached reply,
-                                       which shows an eavesdropper nothing it has not already seen */
+    /* A retry of the last good packet: same low counter bits and the same tag. Nothing here is trusted yet
+       (the tag was not verified): the caller must also compare the whole frame with its stored copy before
+       it resends its cached reply, which shows an eavesdropper nothing it has not already seen. */
+    if (s->ctr_rx > 0 && lo == (uint16_t)(s->ctr_rx - 1) && memcmp(tag, s->last_tag, 8) == 0)
+        return SC3_DUPLICATE;
     uint64_t c = (s->ctr_rx & ~(uint64_t)0xFFFF) | lo;
     if (c < s->ctr_rx) c += 0x10000;                     /* the 16-bit value wrapped */
     make_nonce(nonce, s->sid_rx, c);
     int rc = mbedtls_ccm_auth_decrypt(&s->ccm_rx, n, nonce, 12, hdr, hl, ct, pt, tag, 8);
-    if (rc == 0) s->ctr_rx = c + 1;                      /* advance only on a good packet */
+    if (rc == 0) { s->ctr_rx = c + 1; memcpy(s->last_tag, tag, 8); }   /* advance only on a good packet */
     return rc;
 }
 ```
@@ -346,7 +382,7 @@ None of these figures was measured by us on a Cortex-M0. Our own board run (STM3
 
 | Item | Value | Source |
 | --- | --- | --- |
-| Pairing payload, hybrid, 3 main messages | 2,466 B | message sizes in section 5 |
+| Pairing payload, hybrid, 4 messages | 2,466 B | message sizes in section 5 |
 | Bytes on the wire, hybrid, 25 fragments | 3,067 B (1,585 + 1,482) | our native PC test run, not a board |
 | Time to send 3,067 B at 9,600 baud, 8N1 | 3.2 s before polling gaps | arithmetic: 960 B/s |
 | Benchmark firmware size, Cortex-M33 | 63 KB flash | our STM32H573 build, with generic Mbed TLS elliptic-curve code and a test harness |

@@ -12,7 +12,9 @@ for f in m0emu/main.c m0emu/hybrid.c m0emu/start.c spake2p.c ec_sw.c pair_record
 for f in sha256 bignum bignum_core ecp ecp_curves platform_util constant_time; do arm-none-eabi-gcc $F -c "$MB/library/$f.c" -o "$O/mb_$f.o"; done
 arm-none-eabi-gcc $F -std=c99 -I../pq -I"$ML/mlkem" -c ../pq/mlkem768.c -o "$O/mlkem.o"
 arm-none-eabi-gcc -mcpu=cortex-m0 -mthumb -mfloat-abi=soft -nostartfiles -specs=nano.specs -specs=nosys.specs -Wl,--gc-sections \
-  -T m0emu/link.ld -Wl,-Map="$O/m0emu.map" "$O"/*.o -lc -lgcc -o "$O/m0emu.elf" 2>&1 | grep -v "warning: _\|does not take" || true
+  -T m0emu/link.ld -Wl,-Map="$O/m0emu.map" "$O"/*.o -lc -lgcc -o "$O/m0emu.elf" > "$O/link.log" 2>&1 \
+  || { cat "$O/link.log"; echo "link failed" >&2; exit 1; }
+grep -v "warning: _\|does not take" "$O/link.log" || true     # show other messages; a link failure stops above
 arm-none-eabi-objcopy -O binary "$O/m0emu.elf" "$O/m0emu.bin"
 arm-none-eabi-size "$O/m0emu.elf"
 python3 -I m0emu/run_m0emu.py "$O/m0emu.elf" "$O/m0emu.bin" --mul-cycles "$MUL" --json "$O/m0emu_mul$MUL.json"

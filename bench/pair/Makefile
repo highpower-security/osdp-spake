@@ -22,7 +22,7 @@ HAL   := $(CUBE)/Drivers/STM32H5xx_HAL_Driver
 CMSIS := $(CUBE)/Drivers/CMSIS
 CC    := arm-none-eabi-gcc
 ifeq ($(M0),1)
-ARCH      := -mcpu=cortex-m33 -mthumb -mfloat-abi=soft          # the board side: HAL, clock, UART, RNG
+ARCH      := -mcpu=cortex-m33 -mthumb -mfloat-abi=soft -DPAIR_M0 # the board side: HAL, clock, UART, RNG (PAIR_M0 labels the build)
 CRYPTOARCH:= -mcpu=cortex-m0 -mthumb -mfloat-abi=soft -DPAIR_M0 # the code under test
 LINKARCH  := -mcpu=cortex-m0 -mthumb -mfloat-abi=soft           # picks the ARMv6-M libc and libgcc (software 64-bit multiply)
 else

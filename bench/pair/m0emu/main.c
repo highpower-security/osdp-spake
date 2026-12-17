@@ -39,6 +39,7 @@ int main(void)
     r[17] = t.kem_encaps; r[18] = t.keys; r[19] = t.total;
     memcpy((void *)(AREA + 0x800), out.shareV, 65); memcpy((void *)(AREA + 0x850), out.k_shared, 32);
     memcpy((void *)(AREA + 0x880), out.kem_ct, MLKEM768_CT);
+    memcpy((void *)(AREA + 0xCC0), out.confirmV, 32); memcpy((void *)(AREA + 0xCE0), out.expect_confirmP, 32);
   } else if (IN_MODE == 3) {
     c0 = CYC; r[5] = (uint32_t)bench_mlkem768_enc(ct, ss1, IN_EK); r[6] = CYC - c0;
   } else if (IN_MODE == 4) {
