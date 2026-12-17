@@ -16,3 +16,12 @@ Design notes and C sketches for pairing an OSDP reader (PD) with its controller 
 - The Cortex-M0 figures in `docs/M0-BENCHMARKS.md` are emulator results (Cortex-M0 instruction timing, zero wait states), not measurements on silicon. Section 8 of the write-up is older: it mixes published figures and estimates, and the measured figures replace it where they differ. The same Cortex-M0 build has been run on an STM32H573I-DK (a Cortex-M33 core, so not a true M0): 96.6 M cycles for the hybrid reader at zero wait states against the emulator's 112.2 M. No real Cortex-M0 part has been tested.
 - Section 9 of the write-up lists known limits, including the 200 ms OSDP reply deadline, code strength on stolen readers, and the quantum attacker who is active during pairing.
 - The benchmark code in `bench/` started as a pairing benchmark for the STM32H573 and now lives only in this repository. It is a test build with published test keys only.
+
+## Contributors
+
+- **Daniel DeMerchant** (Highpower Security Products) — project author, design, and hardware testing
+- **Claude** — implementation, write-up, and benchmark tooling
+- **Gemini Neon** — security, firmware, and protocol review
+- **OpenAI Astra 6.3** — security, firmware, and protocol review
+- **Qwen4** — security, firmware, and protocol review
+- **Amazon Bedrock Ergo** — security, firmware, and protocol review
