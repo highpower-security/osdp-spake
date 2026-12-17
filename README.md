@@ -7,6 +7,7 @@ Design notes and C sketches for pairing an OSDP reader (PD) with its controller 
 - `docs/PAIRING.md` is the full write-up: the plain-English procedure, the C sketches between the steps, Cortex-M0 load estimates, and a list of known limits.
 - `sketches/` holds the same C code as separate files, one per step. They are illustrative and have not been compiled or tested.
 - `docs/M0-BENCHMARKS.md` is what the reader's side costs on a Cortex-M0, measured in a Cortex-M0 emulator with the real code (cycles, flash, RAM), checked against published figures.
+- `docs/BOARD-RUN.md` is a flowchart of what the benchmark does on the board.
 - `bench/` is that code: the reader's SPAKE2+ with ML-KEM-768 and OSDP packets at 9,600 baud, firmware for the STM32H573I-DK (Cortex-M33 build and a Cortex-M0 instruction-set build), a native test, the emulator, and the host scripts. See `bench/README.md`.
 
 ## Status
