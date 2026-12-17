@@ -50,6 +50,19 @@ int spake2p_verifier_respond(const pair_ec *ec, const spake2p_record *rec, const
                              const uint8_t *ek /* NULL: SPAKE2+ alone */, const uint8_t *y_fixed,
                              spake2p_result *out, spake2p_timing *t);
 
+/* The same computation in steps (at most about 0.7 s each at 48 MHz on a Cortex-M0), so a reader can answer osdp_BUSY between
+   them. All state is in the work struct, which holds the secrets until the last step or an error wipes them. The input
+   shareP and ek must stay unchanged until the steps finish. */
+typedef struct {
+  const pair_ec *ec; spake2p_record rec; const uint8_t *shareP, *ek;
+  spake2p_result *out; spake2p_timing *t; int has_y, step;
+  uint8_t y[32], negw0[32], Y[64], T[64], Z[64], V[64], k_main[32], ss[32];
+} spake2p_work;
+int spake2p_verifier_begin(spake2p_work *w, const pair_ec *ec, const spake2p_record *rec, const uint8_t shareP[SPAKE2P_PT],
+                           const uint8_t *ek, const uint8_t *y_fixed, spake2p_result *out, spake2p_timing *t);
+/* 1: more steps to run; 0: finished, out is complete; negative: failed (the work is wiped either way). */
+int spake2p_verifier_step(spake2p_work *w);
+
 /* Constant-time compare of the prover's confirmP with the expected one: 1 if equal. */
 int spake2p_check_confirmP(const spake2p_result *r, const uint8_t confirmP[32]);
 

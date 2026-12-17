@@ -9,4 +9,4 @@ host/sweep_run_log.txt
 pair/native/pd_native
 pair/native/mlkem.o
 pair/native/pd_native.log
-pair/native/native_results.json
+pair/native/native_results*.json

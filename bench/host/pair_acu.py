@@ -30,7 +30,15 @@ class Link:
         self.ser = serial.Serial(port, baud, timeout=0.05)
         self.max_packet = max_packet; self.seq = 0
         self.tx = self.rx = self.packets = 0; self.retries = 0
-    def reset_counters(self): self.tx = self.rx = self.packets = 0; self.retries = 0
+        self.interleave = False; self.busy_seen = 0; self.other_polls = 0       # other_polls: polls sent to a second address between fragments
+    def reset_counters(self): self.tx = self.rx = self.packets = 0; self.retries = 0; self.busy_seen = 0; self.other_polls = 0
+    def poll_other(self, addr=0x02):
+        """Stands in for the controller polling another reader on the same RS-485 bus. No device answers at this address in the test, so the
+        controller just lets the time pass that a reply would take."""
+        if not self.interleave: return
+        p = bytes([SOM, addr, 8, 0, 0x01 | 0x04, 0x60]); c = crc16(p); p += bytes([c & 0xFF, c >> 8])
+        self.ser.write(p); self.ser.flush(); self.other_polls += 1
+        time.sleep(0.03); self.ser.reset_input_buffer()
     def _read_packet(self, timeout):
         end = time.monotonic() + timeout; buf = b""
         while time.monotonic() < end:
@@ -57,17 +65,24 @@ class Link:
             r = self._read_packet(timeout)
             if r is not None and r[1] == (ADDR | 0x80) and (r[4] & 3) == self.seq:
                 self.rx += len(r)
+                if r[5] == 0x79: self.busy_seen += 1
                 return r[5], r[6:-2]
             self.retries += 1                                         # same seq again: the reader repeats its reply
         raise TimeoutError(f"no reply to command 0x{cmd:02x}")
     def send_message(self, mtype, payload, last_timeout=1.0):
-        room = self.max_packet - 6 - 2 - 8; off = 0
+        """One fragment per osdp_MFG. osdp_BUSY (0x79) to the last fragment of MSG1 means: received, the reader is computing. BUSY to any other
+        fragment means it was not taken: wait and send that fragment again."""
+        room = self.max_packet - 6 - 2 - 8; off = 0; deadline = time.monotonic() + last_timeout + 30
         while True:
             chunk = payload[off:off + room]
             last = off + len(chunk) >= len(payload)
             rep, _ = self.command(0x80, VC + bytes([mtype]) + struct.pack("<HH", off, len(payload)) + chunk,
                                   timeout=last_timeout if last else 1.0)
-            if rep != 0x40: raise RuntimeError(f"NAK for message 0x{mtype:02x} at {off}")
+            if rep == 0x79 and not (last and mtype == 0x02):
+                if time.monotonic() > deadline: raise TimeoutError(f"reader stayed busy for message 0x{mtype:02x}")
+                self.poll_other(); time.sleep(0.05); continue
+            if rep not in (0x40, 0x79): raise RuntimeError(f"NAK for message 0x{mtype:02x} at {off}")
+            self.poll_other()
             off += len(chunk)
             if off >= len(payload): return
     def receive_message(self, mtype, timeout=10.0):
@@ -75,7 +90,10 @@ class Link:
         A repeated fragment (same offset, same bytes) is a retry and is ignored; anything else inconsistent is an error."""
         end = time.monotonic() + timeout; parts = {}; total = None
         while time.monotonic() < end:
-            rep, d = self.command(0x60)
+            try: rep, d = self.command(0x60)
+            except TimeoutError: continue                                # a reader in the middle of a step may miss a poll: ask again
+            if rep == 0x79: self.poll_other(); time.sleep(0.05); continue    # busy: poll another reader, then come back
+            self.poll_other()
             if rep == 0x90 and d[:3] == VC and d[3] == mtype:
                 off, tot = struct.unpack("<HH", d[4:8]); data = d[8:]
                 if total is None: total = tot
@@ -124,7 +142,7 @@ def sequence_tests(link, w0, w1):
     res["fragment: contiguous rest accepted"] = frag(20, 40, 20) == 0x40
     return res
 
-def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
+def pair_once(link, hybrid, w0, w1, compute_timeout=40.0):
     # Before the clock starts (a controller can do these in advance): x, shareP, the ML-KEM key pair.
     x, X = s.prover_start(w0)
     if hybrid: ek, dk = ML_KEM_768.keygen()
@@ -133,7 +151,7 @@ def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
     t0 = time.monotonic()
     link.send_message(0x02, msg1, last_timeout=compute_timeout)      # MSG1; the reader computes before its ACK
     t_msg1 = time.monotonic() - t0
-    msg2 = link.receive_message(0x82)
+    msg2 = link.receive_message(0x82, timeout=compute_timeout)
     t1 = time.monotonic()
     if len(msg2) != 65 + (1088 if hybrid else 0): raise RuntimeError(f"MSG2 is {len(msg2)} bytes: expected shareV (65)" + (" and the ML-KEM ciphertext (1088)" if hybrid else "") + " only")
     Y = s.dec(msg2[:65])
@@ -153,7 +171,7 @@ def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
     wall = time.monotonic() - t0
     return {"ok": ok, "msg4_bytes": len(msg4), "confirmP_hex": confirmP.hex(), "wall_s": wall, "host_compute_s": host, "msg1_until_ack_s": t_msg1,
             "bytes_to_reader": link.tx, "bytes_from_reader": link.rx, "packets": link.packets, "retries": link.retries,
-            "payload_bytes": len(msg1) + len(msg2) + 32 + len(msg4), "k_shared_check": kshared[:4].hex()}
+            "payload_bytes": len(msg1) + len(msg2) + 32 + len(msg4), "k_shared_check": kshared[:4].hex(), "busy_replies": link.busy_seen, "other_polls": link.other_polls}
 
 def report(link):
     link.send_message(0x06, b"")
@@ -172,9 +190,11 @@ def main():
     ap.add_argument("--port", required=True); ap.add_argument("--baud", type=int, default=9600)
     ap.add_argument("--max-packet", type=int, default=128); ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--quick", action="store_true"); ap.add_argument("--out", default="pair_results.json")
+    ap.add_argument("--interleave", action="store_true", help="poll a second address between fragments")
+    ap.add_argument("--expect-busy", action="store_true", help="fail unless the reader answered osdp_BUSY while computing (needs a reader whose steps take time)")
     a = ap.parse_args()
     w0, w1 = s.derive_w(CODE, ID_P, ID_V)
-    link = Link(a.port, a.baud, a.max_packet)
+    link = Link(a.port, a.baud, a.max_packet); link.interleave = a.interleave
     time.sleep(0.3); link.ser.reset_input_buffer()
     results = {"baud": a.baud, "max_packet": a.max_packet, "runs": []}
     rep = report(link); results["boot"] = rep
@@ -197,6 +217,8 @@ def main():
     results["wrong_code_refused"] = {m: wrong_code_test(link, h) for m, h in (("spake2+", 0), ("hybrid", 1))}
     print("Wrong setup code refused:", results["wrong_code_refused"])
     results["sequence_tests"] = sequence_tests(link, w0, w1)
+    results["busy_replies_total"] = sum(r["busy_replies"] for r in results["runs"]); results["other_polls_total"] = sum(r["other_polls"] for r in results["runs"])
+    print(f"osdp_BUSY replies seen during the pairing runs: {results['busy_replies_total']}; polls sent to a second address: {results['other_polls_total']}")
     for k, v in results["sequence_tests"].items(): print(f"  {'ok  ' if v else 'FAIL'} {k}")
     results["keypad"] = {"pbkdf2_iterations": rep.get("keypad_pbkdf2_iterations"),
                          "pbkdf2_ms": int(rep.get("cyc_keypad_pbkdf2", 0)) / float(rep["mhz"]) / 1000,
@@ -214,6 +236,8 @@ def main():
     failed += [f"pairing run {i + 1} ({r['hybrid'] and 'hybrid' or 'SPAKE2+'})" for i, r in enumerate(results["runs"]) if not r["ok"]]
     failed += [f"wrong-code check ({m})" for m, v in results["wrong_code_refused"].items() if not v]
     failed += [f"sequence test: {k}" for k, v in results["sequence_tests"].items() if not v]
+    if a.expect_busy and results["busy_replies_total"] == 0: failed.append("no osdp_BUSY seen while the reader computed")
+    if a.interleave and results["other_polls_total"] == 0: failed.append("no polls sent to a second address")
     if failed:
         print("FAILED:", "; ".join(failed)); sys.exit(1)
     print("all required checks passed")

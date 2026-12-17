@@ -54,6 +54,9 @@ static spake2p_result result; static spake2p_timing timing; static int paired = 
 /* Exchange state: a MSG3 is judged only while an exchange is pending (MSG1 accepted and answered, MSG3 not yet seen).
    CFG, a failed MSG1 and any MSG3 end it; the result is wiped then. */
 static int pending;
+/* MSG1 is computed in steps from the main loop (see pd_run). While it runs, every command to this reader gets osdp_BUSY (0x79), so the
+   controller can poll the other readers on the bus and come back. in_buf holds shareP and the ML-KEM key until the last step. */
+static spake2p_work work; static int computing; static uint32_t busy_replies;
 static int clk_status;
 static uint32_t rx_bytes, tx_bytes, packets_in, packets_out, crc_errors;
 
@@ -92,11 +95,23 @@ static void report(void)
     (unsigned long)timing.total);
   R("keypad_pbkdf2_iterations=%lu\ncyc_keypad_pbkdf2=%lu\ncyc_keypad_L=%lu\n", (unsigned long)E->pbkdf2_iterations,
     (unsigned long)E->pbkdf2_cycles, (unsigned long)E->l_cycles);
-  R("rx_bytes=%lu\ntx_bytes=%lu\npackets_in=%lu\npackets_out=%lu\ncrc_errors=%lu\n", (unsigned long)rx_bytes,
-    (unsigned long)tx_bytes, (unsigned long)packets_in, (unsigned long)packets_out, (unsigned long)crc_errors);
+  R("rx_bytes=%lu\ntx_bytes=%lu\npackets_in=%lu\npackets_out=%lu\ncrc_errors=%lu\nbusy_replies=%lu\n", (unsigned long)rx_bytes,
+    (unsigned long)tx_bytes, (unsigned long)packets_in, (unsigned long)packets_out, (unsigned long)crc_errors, (unsigned long)busy_replies);
   if (paired == 1) { R("k_shared_check="); for (int i = 0; i < 4; i++) R("%02x", result.k_shared[i]); R("\n"); }  /* first 4 bytes only: test build */
 #undef R
   queue_out(0x86, out_buf, n);
+}
+
+/* After the last computation step: queue MSG2, or drop the exchange on a failure. */
+static void finish_msg1(int rc)
+{
+  computing = 0; last_error = rc;
+  if (rc) { paired = 0; pending = 0; memset(&result, 0, sizeof result); return; }
+  pending = 1;
+  uint8_t *o = out_buf; size_t n = 0;
+  memcpy(o + n, result.shareV, SPAKE2P_PT); n += SPAKE2P_PT;
+  if (hybrid) { memcpy(o + n, result.kem_ct, MLKEM768_CT); n += MLKEM768_CT; }
+  queue_out(0x82, out_buf, n);
 }
 
 static void handle_message(void)
@@ -108,7 +123,7 @@ static void handle_message(void)
       if (max_packet < 32) max_packet = 32;
       if (max_packet > MAXPKT) max_packet = MAXPKT;
     }
-    rx_bytes = tx_bytes = packets_in = packets_out = crc_errors = 0;     /* counters start at CFG */
+    rx_bytes = tx_bytes = packets_in = packets_out = crc_errors = busy_replies = 0;     /* counters start at CFG */
     paired = -1; out_ready = 0; memset(&timing, 0, sizeof timing);
     pending = 0; last_error = 0; memset(&result, 0, sizeof result);        /* a new configuration starts clean */
     if (E->mem_paint) E->mem_paint();                                    /* stack and heap peaks count from here */
@@ -116,7 +131,7 @@ static void handle_message(void)
   case 0x07:   /* SETCLK */
     clk_status = (in_have >= 3 && E->set_clock) ? E->set_clock((uint32_t)(in_buf[0] | in_buf[1] << 8), in_buf[2] != 0) : -1;
     break;
-  case 0x02: { /* MSG1 */
+  case 0x02: { /* MSG1: validated and started here, finished by finish_msg1() after the last step */
     const char *ctx = hybrid ? PAIR_REC_CONTEXT_HYBRID : PAIR_REC_CONTEXT_PLAIN;      /* the mode is part of the context */
     spake2p_record rec = { (const uint8_t *)ctx, strlen(ctx), (const uint8_t *)PAIR_REC_ID_PROVER,
                            strlen(PAIR_REC_ID_PROVER), (const uint8_t *)PAIR_REC_ID_VERIFIER, strlen(PAIR_REC_ID_VERIFIER), {0}, {0} };
@@ -125,13 +140,9 @@ static void handle_message(void)
     pending = 0; memset(&result, 0, sizeof result);                       /* a new MSG1 replaces any earlier exchange */
     if (in_have != need) { last_error = -100; paired = 0; break; }
     const pair_ec *ec = backend_hw && E->ec_hw ? E->ec_hw : E->ec_sw;
-    last_error = spake2p_verifier_respond(ec, &rec, in_buf, hybrid ? in_buf + SPAKE2P_PT : NULL, NULL, &result, &timing);
+    last_error = spake2p_verifier_begin(&work, ec, &rec, in_buf, hybrid ? in_buf + SPAKE2P_PT : NULL, NULL, &result, &timing);
     if (last_error) { paired = 0; break; }
-    pending = 1;
-    uint8_t *o = out_buf; size_t n = 0;
-    memcpy(o + n, result.shareV, SPAKE2P_PT); n += SPAKE2P_PT;
-    if (hybrid) { memcpy(o + n, result.kem_ct, MLKEM768_CT); n += MLKEM768_CT; }
-    queue_out(0x82, out_buf, n);
+    computing = 1;
     break; }
   case 0x03:   /* MSG3: confirmP */
     paired = pending && in_have == 32 && spake2p_check_confirmP(&result, in_buf);
@@ -152,6 +163,7 @@ static void handle_packet(const uint8_t *p, size_t len)
   packets_in++; rx_bytes += (uint32_t)len;
   if (seq != 0 && seq == last_seq && last_reply_len) { E->write(last_reply, last_reply_len); tx_bytes += (uint32_t)last_reply_len; packets_out++; return; }
   last_seq = seq;
+  if (computing) { busy_replies++; send_reply(seq, 0x79, NULL, 0); return; }   /* osdp_BUSY: any command, until MSG2 is ready */
   if (cmd == 0x60) {                                       /* osdp_POLL */
     if (out_ready && out_sent < out_total) {
       size_t room = max_packet - 6 - 2 - 8, n = out_total - out_sent; if (n > room) n = room;
@@ -170,30 +182,44 @@ static void handle_packet(const uint8_t *p, size_t len)
     if (off == 0) { in_type = type; in_total = total; in_have = 0; }
     if (!blob) memcpy(in_buf + off, d + 8, n);
     in_have = (uint16_t)(off + n);
-    if (in_have == in_total) handle_message();               /* MSG1: computes before the ACK below */
+    if (in_have == in_total) handle_message();               /* MSG1: starts the computation; the reply below is then BUSY */
     if (in_have == in_total && type == 0x07 && clk_status) { uint8_t why = 4; send_reply(seq, 0x41, &why, 1); return; }
-    send_reply(seq, 0x40, NULL, 0);
+    if (computing) busy_replies++;
+    send_reply(seq, computing ? 0x79 : 0x40, NULL, 0);
     return;
   }
   { uint8_t why = 3; send_reply(seq, 0x41, &why, 1); }      /* unknown command */
 }
 
+/* One received byte of the packet being assembled; a complete, valid packet addressed to this reader is handled at once. */
+static uint8_t rx_p[MAXPKT]; static size_t rx_have, rx_want;
+static void rx_byte(int c)
+{
+  if (rx_have == 0 && c != SOM) return;
+  rx_p[rx_have++] = (uint8_t)c;
+  if (rx_have == 4) { rx_want = (size_t)(rx_p[2] | rx_p[3] << 8); if (rx_want < 8 || rx_want > MAXPKT) { rx_have = 0; return; } }
+  if (rx_have >= 4 && rx_have == rx_want) {
+    rx_have = 0;
+    if ((rx_p[1] & 0x7f) != PD_ADDR && rx_p[1] != 0x7f) return;                /* another reader's packet */
+    uint16_t c16 = crc16(rx_p, rx_want - 2);
+    if ((rx_p[rx_want - 2] | rx_p[rx_want - 1] << 8) != c16) { crc_errors++; return; }
+    handle_packet(rx_p, rx_want);
+  }
+}
+
 void pd_run(pd_env *env)
 {
   E = env;
-  static uint8_t p[MAXPKT]; size_t have = 0, want = 0;
   for (;;) {
-    int c = E->getc(have ? 50 : 1000);
-    if (c < 0) { have = 0; continue; }                        /* inter-byte timeout: drop the partial packet */
-    if (have == 0 && c != SOM) continue;
-    p[have++] = (uint8_t)c;
-    if (have == 4) { want = (size_t)(p[2] | p[3] << 8); if (want < 8 || want > MAXPKT) { have = 0; continue; } }
-    if (have >= 4 && have == want) {
-      have = 0;
-      if ((p[1] & 0x7f) != PD_ADDR && p[1] != 0x7f) continue;
-      uint16_t c16 = crc16(p, want - 2);
-      if ((p[want - 2] | p[want - 1] << 8) != c16) { crc_errors++; continue; }
-      handle_packet(p, want);
+    if (computing) {                                           /* one step, then answer whatever arrived meanwhile */
+      int r = spake2p_verifier_step(&work);
+      if (r <= 0) finish_msg1(r);
+      if (E->step_hook) E->step_hook();
+      for (int c; (c = E->getc(0)) >= 0; ) rx_byte(c);
+      continue;
     }
+    int c = E->getc(rx_have ? 50 : 1000);
+    if (c < 0) { rx_have = 0; continue; }                      /* inter-byte timeout: drop the partial packet */
+    rx_byte(c);
   }
 }

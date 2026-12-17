@@ -102,7 +102,7 @@ size_t osdp_frame(uint8_t *out, size_t cap, uint8_t addr, uint8_t ctrl, uint8_t 
 
 Each pairing message is split into pieces that fit the packet size the controller allows. Every fragment starts with a vendor code, a message type, a fragment index and a last-fragment flag. The receiver reassembles into a fixed buffer and discards the whole message on a bad index, a bad CRC or a timeout. This is the part where a retry rule matters on a shared bus: a failed fragment is resent on the next poll, and other readers keep being polled in between.
 
-The packet size is not fixed. The reader reports its receive buffer in its capabilities (osdp\_PDCAP), and the figure can be as low as 128 bytes, so the 1,249-byte first message needs about 12 fragments. The reader’s own 1,153-byte message travels back the same way: the controller polls for fragment k and the reader answers with an osdp\_MFGREP fragment. A reader must also answer each poll within about 200 ms. While it is computing, it replies osdp\_BUSY (0x79) or does the work in slices between polls. The sketch below does not do this yet (section 9).
+The packet size is not fixed. The reader reports its receive buffer in its capabilities (osdp\_PDCAP), and the figure can be as low as 128 bytes, so the 1,249-byte first message needs about 12 fragments. The reader’s own 1,153-byte message travels back the same way: the controller polls for fragment k and the reader answers with an osdp\_MFGREP fragment. A reader must also answer each poll within about 200 ms. While it is computing, it replies osdp\_BUSY (0x79) and does the work in slices between polls. The sketch below does not do this, but the test reader in `bench/pair/pd.c` does (section 11).
 
 ```c
 #define FRAG_HDR_LEN 7
@@ -464,7 +464,7 @@ A part with 16 KB of RAM is too small for reference C code. One with 32 KB is wo
 
 This is a sketch, not a finished design. A review found the points below. Items marked fixed in the text above are listed because they shape what a real implementation must do.
 
-- **Reply deadline.** An OSDP reader answers each poll within about 200 ms. A compact P-256 library blocks for about 0.9 s per multiplication on a Cortex-M0, so a real reader must send osdp\_BUSY (0x79) or split the math between polls. The code does not do this yet.
+- **Reply deadline.** An OSDP reader answers each poll within about 200 ms, and one P-256 multiplication takes about 0.5 s or more on a Cortex-M0. The test reader (`bench/pair/pd.c`) now computes in eight steps between received bytes and answers osdp\_BUSY (0x79) to every command until MSG2 is ready (section 11). A single step still runs without answering, up to about 0.7 s at 48 MHz and 2.2 s at 16 MHz, and the board's receive path has no interrupt buffer, so a real product needs an interrupt-driven receive ring and, for shorter steps, restartable point multiplication.
 - **Guessing the code.** Each pairing attempt is counted in flash before any computation (fixed above). The count and lockout rule are still design choices to be made.
 - **Stolen readers.** w0 and L come from the setup code, so a stolen reader allows an offline search of the code. Give every reader its own long random code, for example 20 or more characters or a QR code, not a short number. Only the controller or provisioning tool runs the key derivation, so it can afford a slow or memory-hard function. RFC 9383 names PBKDF2, and another function makes the result non-standard.
 - **Quantum attackers.** The hybrid protects against recorded exchanges that are attacked later. An attacker who already has a quantum computer and is active during the pairing can still test code guesses. Sending confirmP first (fixed above) removes the test value the reader would otherwise hand out, but it is not a proof of safety.
@@ -505,3 +505,28 @@ What the differences mean:
 - **What this sketch lacks.** There is no attestation, so a rogue controller that knows the code could pair a reader, and the sketch does not yet require a button press the way HPSP does. HPSP's lockout rule and window are worked out where this sketch's are open design choices.
 - **What HPSP does not have to solve.** It runs on Ethernet with a TLS stack, so it has no 200 ms reply deadline and no 9,600-baud link time. This sketch carries the same ML-KEM bytes over RS-485, which is why pairing takes about 3.2 s of link time and the reader must keep answering polls while it computes.
 - **Reader cost.** The SPAKE2+ math is the same in both designs, about 95 M cycles on a Cortex-M0 instruction set. In this sketch the reader only encapsulates, which costs about 2 M cycles more. I have not worked out HPSP's ML-KEM cost on the reader for the commissioning TLS, where the reader is the TLS server.
+
+## 11. Staying responsive on a multi-drop bus
+
+Two things keep the other readers on the RS-485 bus working while one reader pairs: small packets, and osdp\_BUSY while the reader computes.
+
+**Small packets.** The test controller takes the packet size as an option (`--max-packet`, 128 by default). At 200 bytes the hybrid exchange needs 16 polls and about 2,850 bytes on the wire, and no packet holds the bus for longer than 0.21 s at 9,600 baud (a native run with no board involved).
+
+**osdp\_BUSY.** The reader's math is split into eight steps (`spake2p_verifier_begin` and `spake2p_verifier_step` in `bench/pair/spake2p.c`). The last fragment of MSG1 is answered with osdp\_BUSY, which means "received, still working". The main loop then runs one step, reads whatever arrived during it, and answers every command with osdp\_BUSY until MSG2 is ready. The controller then polls for MSG2 as before. A fragment sent while the reader is busy is not taken, and the controller sends it again later. All working values are plain byte arrays in one struct, which is wiped on success and on every error.
+
+| Step | Work | Cycles (M0 emulator) | At 48 MHz | At 16 MHz |
+|---|---|---|---|---|
+| 0 | check the incoming point, pick y | 0.02 M | under 1 ms | 1 ms |
+| 1 | Y = y·G + w0·N | 34.4 M | 0.72 s | 2.15 s |
+| 2 | T = X − w0·M | 25.7 M | 0.53 s | 1.60 s |
+| 3 | Z = y·T | 24.6 M | 0.51 s | 1.54 s |
+| 4 | V = y·L | 24.6 M | 0.51 s | 1.54 s |
+| 5 | transcript hash | 0.09 M | under 1 ms | 6 ms |
+| 6 | ML-KEM encapsulation (hybrid only) | 2.3 M | 0.05 s | 0.14 s |
+| 7 | keys and confirmation tags | 0.56 M | 0.01 s | 0.04 s |
+
+The total is unchanged at 112.2 M cycles, so splitting the work costs nothing measurable. Each step still runs to the end before the reader looks at the line again, so the longest silence is the longest step, not 200 ms. Getting under 200 ms would need the point multiplication itself to be restartable (Mbed TLS has an option for this).
+
+**Tests.** `bench/pair/native/test.sh` runs the reader on a pseudo-terminal with each step stretched by 40 ms and fails unless the reader answered osdp\_BUSY. It runs twice: at the default packet size, and at 200 bytes with polls to a second reader address between fragments. Those polls are simulated, because no second reader exists in the test. The run checks the pairing, wrong-code refusal and the fragment tests as before.
+
+**Not done.** The board image has not been re-run with this change. Its receive loop polls the UART with no interrupt buffer, so bytes that arrive during a step can be lost on the board, and the controller then retries. Both M33 and M0 builds compile, and the native and emulator runs pass.

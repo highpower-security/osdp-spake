@@ -144,63 +144,97 @@ static void lp_point(mbedtls_sha256_context *c, const uint8_t raw[64])
   mbedtls_sha256_update(c, len, 8); mbedtls_sha256_update(c, &pfx, 1); mbedtls_sha256_update(c, raw, 64);
 }
 
+/* The verifier's work in steps, so a reader can answer osdp_BUSY between them. Everything a step needs is kept in the work struct as plain
+   bytes (the P-256 back ends take and return raw points), so the struct can sit anywhere, on the stack or static. */
+static void work_wipe(spake2p_work *w)
+{
+  zeroize(w->y, sizeof w->y); zeroize(w->negw0, sizeof w->negw0); zeroize(w->Y, sizeof w->Y); zeroize(w->T, sizeof w->T);
+  zeroize(w->Z, sizeof w->Z); zeroize(w->V, sizeof w->V); zeroize(w->k_main, sizeof w->k_main); zeroize(w->ss, sizeof w->ss);
+}
+
+int spake2p_verifier_begin(spake2p_work *w, const pair_ec *ec, const spake2p_record *rec, const uint8_t shareP[SPAKE2P_PT],
+                           const uint8_t *ek, const uint8_t *y_fixed, spake2p_result *out, spake2p_timing *t)
+{
+  memset(w, 0, sizeof *w); memset(t, 0, sizeof *t);
+  w->ec = ec; w->rec = *rec; w->shareP = shareP; w->ek = ek; w->out = out; w->t = t;
+  if (y_fixed) { memcpy(w->y, y_fixed, 32); w->has_y = 1; }
+  return 0;
+}
+
+int spake2p_verifier_step(spake2p_work *w)
+{
+  static const uint8_t one[32] = { [31] = 1 };
+  const spake2p_record *rec = &w->rec; const pair_ec *ec = w->ec; spake2p_timing *t = w->t; spake2p_result *out = w->out;
+  uint8_t keys[96], prk[32], ikm[64];
+  int rc = 0, more = 1;
+  uint32_t s = pair_cycles(), c;
+  switch (w->step) {
+  case 0:                                                   /* shareP must be a point on the curve; pick y */
+    if (w->shareP[0] != 0x04 || !ec->on_curve(w->shareP + 1)) { rc = -1; break; }
+    t->check_x = pair_cycles() - s;
+    if (!w->has_y && random_scalar(w->y)) { rc = -2; break; }
+    if (!scalar_ok(rec->w0)) { rc = -3; break; }
+    break;
+  case 1:                                                   /* Y = y*G + w0*N */
+    if (ec->muladd(w->Y, w->y, PAIR_P256_G, rec->w0, SP_N)) rc = -4;
+    t->share_y = pair_cycles() - s; break;
+  case 2:                                                   /* T = X - w0*M */
+    neg_scalar(w->negw0, rec->w0);
+    if (ec->muladd(w->T, one, w->shareP + 1, w->negw0, SP_M)) rc = -5;
+    t->t_point = pair_cycles() - s; break;
+  case 3:                                                   /* Z = y*T */
+    if (ec->mul(w->Z, w->y, w->T)) rc = -6;
+    t->z_point = pair_cycles() - s; break;
+  case 4:                                                   /* V = y*L */
+    if (ec->mul(w->V, w->y, rec->L)) rc = -7;
+    t->v_point = pair_cycles() - s; break;
+  case 5: {                                                 /* K_main = Hash(TT) */
+    mbedtls_sha256_context h; mbedtls_sha256_init(&h); mbedtls_sha256_starts(&h, 0);
+    lp(&h, rec->context, rec->context_len); lp(&h, rec->id_prover, rec->id_prover_len); lp(&h, rec->id_verifier, rec->id_verifier_len);
+    lp_point(&h, SP_M); lp_point(&h, SP_N); lp_point(&h, w->shareP + 1); lp_point(&h, w->Y); lp_point(&h, w->Z); lp_point(&h, w->V);
+    lp(&h, rec->w0, 32);
+    mbedtls_sha256_finish(&h, w->k_main); mbedtls_sha256_free(&h);
+    out->shareV[0] = 0x04; memcpy(out->shareV + 1, w->Y, 64);
+    t->transcript = pair_cycles() - s;
+    if (!w->ek) w->step++;                                  /* SPAKE2+ alone: no ML-KEM step */
+    break; }
+  case 6:                                                   /* ML-KEM-768 encapsulation */
+    if (pair_mlkem768_enc(out->kem_ct, w->ss, w->ek)) rc = -8;
+    t->kem_encaps = pair_cycles() - s; break;
+  case 7: {                                                 /* keys and confirmation tags */
+    if (w->ek) {
+      uint8_t info[sizeof HYBRID_LABEL - 1 + 32], th[32];
+      mbedtls_sha256_context x; mbedtls_sha256_init(&x); mbedtls_sha256_starts(&x, 0);
+      mbedtls_sha256_update(&x, w->ek, MLKEM768_EK); mbedtls_sha256_update(&x, out->kem_ct, MLKEM768_CT);
+      mbedtls_sha256_finish(&x, th); mbedtls_sha256_free(&x);
+      memcpy(info, HYBRID_LABEL, sizeof HYBRID_LABEL - 1); memcpy(info + sizeof HYBRID_LABEL - 1, th, 32);
+      memcpy(ikm, w->k_main, 32); memcpy(ikm + 32, w->ss, 32);
+      pair_hmac_sha256((const uint8_t *)HYBRID_SALT, sizeof HYBRID_SALT - 1, ikm, 64, prk);   /* HKDF-Extract(salt = label, ikm = K_main || ss) */
+      if (hkdf_expand(prk, info, sizeof info, keys, 96)) { rc = -9; break; }
+    } else {
+      if (pair_hkdf_sha256(NULL, 0, w->k_main, 32, (const uint8_t *)"ConfirmationKeys", 16, keys, 64)) { rc = -9; break; }
+      if (pair_hkdf_sha256(NULL, 0, w->k_main, 32, (const uint8_t *)"SharedKey", 9, keys + 64, 32)) { rc = -9; break; }
+    }
+    pair_hmac_sha256(keys + 32, 32, w->shareP, SPAKE2P_PT, out->confirmV);          /* confirmV = MAC(K_confirmV, shareP) */
+    pair_hmac_sha256(keys, 32, out->shareV, SPAKE2P_PT, out->expect_confirmP);      /* expected MAC(K_confirmP, shareV) */
+    memcpy(out->k_shared, keys + 64, 32);
+    t->keys = pair_cycles() - s; more = 0; break; }
+  default: rc = -10; break;
+  }
+  c = pair_cycles(); t->total += c - s;
+  w->step++;
+  zeroize(keys, sizeof keys); zeroize(prk, sizeof prk); zeroize(ikm, sizeof ikm);
+  if (rc || !more) { work_wipe(w); w->step = -1; }          /* every exit, success or not, wipes the working secrets */
+  return rc ? rc : more;
+}
+
 int spake2p_verifier_respond(const pair_ec *ec, const spake2p_record *rec, const uint8_t shareP[SPAKE2P_PT],
                              const uint8_t *ek, const uint8_t *y_fixed, spake2p_result *out, spake2p_timing *t)
 {
-  uint8_t y[32], negw0[32], Y[64], T[64], Z[64], V[64], k_main[32], keys[96], ss[32], prk[32], ikm[64];
-  int rc = 0;
-  uint32_t c0 = pair_cycles(), c;
-  memset(t, 0, sizeof *t);
-  if (shareP[0] != 0x04 || !ec->on_curve(shareP + 1)) { rc = -1; goto done; }
-  c = pair_cycles(); t->check_x = c - c0;
-
-  if (y_fixed) memcpy(y, y_fixed, 32); else if (random_scalar(y)) { rc = -2; goto done; }
-  if (!scalar_ok(rec->w0)) { rc = -3; goto done; }
-  uint32_t s = pair_cycles();
-  if (ec->muladd(Y, y, PAIR_P256_G, rec->w0, SP_N)) { rc = -4; goto done; }                 /* Y = y*G + w0*N */
-  c = pair_cycles(); t->share_y = c - s; s = c;
-  static const uint8_t one[32] = { [31] = 1 };
-  neg_scalar(negw0, rec->w0);
-  if (ec->muladd(T, one, shareP + 1, negw0, SP_M)) { rc = -5; goto done; }                  /* T = X - w0*M */
-  c = pair_cycles(); t->t_point = c - s; s = c;
-  if (ec->mul(Z, y, T)) { rc = -6; goto done; }                                             /* Z = y*T */
-  c = pair_cycles(); t->z_point = c - s; s = c;
-  if (ec->mul(V, y, rec->L)) { rc = -7; goto done; }                                        /* V = y*L */
-  c = pair_cycles(); t->v_point = c - s; s = c;
-
-  mbedtls_sha256_context h; mbedtls_sha256_init(&h); mbedtls_sha256_starts(&h, 0);
-  lp(&h, rec->context, rec->context_len); lp(&h, rec->id_prover, rec->id_prover_len); lp(&h, rec->id_verifier, rec->id_verifier_len);
-  lp_point(&h, SP_M); lp_point(&h, SP_N); lp_point(&h, shareP + 1); lp_point(&h, Y); lp_point(&h, Z); lp_point(&h, V);
-  lp(&h, rec->w0, 32);
-  mbedtls_sha256_finish(&h, k_main); mbedtls_sha256_free(&h);                   /* K_main = Hash(TT) */
-  c = pair_cycles(); t->transcript = c - s; s = c;
-
-  out->shareV[0] = 0x04; memcpy(out->shareV + 1, Y, 64);
-  if (ek) {
-    if (pair_mlkem768_enc(out->kem_ct, ss, ek)) { rc = -8; goto done; }
-    c = pair_cycles(); t->kem_encaps = c - s; s = c;
-    uint8_t info[sizeof HYBRID_LABEL - 1 + 32], th[32];
-    mbedtls_sha256_context x; mbedtls_sha256_init(&x); mbedtls_sha256_starts(&x, 0);
-    mbedtls_sha256_update(&x, ek, MLKEM768_EK); mbedtls_sha256_update(&x, out->kem_ct, MLKEM768_CT);
-    mbedtls_sha256_finish(&x, th); mbedtls_sha256_free(&x);
-    memcpy(info, HYBRID_LABEL, sizeof HYBRID_LABEL - 1); memcpy(info + sizeof HYBRID_LABEL - 1, th, 32);
-    memcpy(ikm, k_main, 32); memcpy(ikm + 32, ss, 32);
-    pair_hmac_sha256((const uint8_t *)HYBRID_SALT, sizeof HYBRID_SALT - 1, ikm, 64, prk);   /* HKDF-Extract(salt = label, ikm = K_main || ss) */
-    if (hkdf_expand(prk, info, sizeof info, keys, 96)) { rc = -9; goto done; }
-    zeroize(prk, sizeof prk); zeroize(ikm, sizeof ikm); zeroize(ss, sizeof ss);
-  } else {
-    if (pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"ConfirmationKeys", 16, keys, 64)) { rc = -9; goto done; }
-    if (pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"SharedKey", 9, keys + 64, 32)) { rc = -9; goto done; }
-  }
-  pair_hmac_sha256(keys + 32, 32, shareP, SPAKE2P_PT, out->confirmV);           /* confirmV = MAC(K_confirmV, shareP) */
-  pair_hmac_sha256(keys, 32, out->shareV, SPAKE2P_PT, out->expect_confirmP);    /* expected MAC(K_confirmP, shareV) */
-  memcpy(out->k_shared, keys + 64, 32);
-  c = pair_cycles(); t->keys = c - s; t->total = c - c0;
-done:
-  zeroize(y, sizeof y); zeroize(keys, sizeof keys); zeroize(k_main, sizeof k_main);
-  zeroize(Z, sizeof Z); zeroize(V, sizeof V); zeroize(negw0, sizeof negw0);
-  zeroize(prk, sizeof prk); zeroize(ikm, sizeof ikm); zeroize(ss, sizeof ss);   /* every exit passes here */
-  return rc;
+  spake2p_work w; int r = spake2p_verifier_begin(&w, ec, rec, shareP, ek, y_fixed, out, t);
+  while (r == 0 || r == 1) { r = spake2p_verifier_step(&w); if (r == 0) break; }
+  zeroize(&w, sizeof w);
+  return r;
 }
 
 int spake2p_check_confirmP(const spake2p_result *r, const uint8_t confirmP[32])
