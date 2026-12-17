@@ -2,9 +2,9 @@ component                                      flash B  static RAM B
 board support (HAL, clock, UART, RNG, PKA)      25,109           321
 Mbed TLS (bignum, P-256, SHA-256)               20,396             0
 ML-KEM-768 (mlkem-native)                        9,632             8
-SPAKE2+, reader protocol (this repo)             8,060         9,874
+SPAKE2+, reader protocol (this repo)             8,152         9,878
 C library (newlib-nano)                          5,340           412
 libgcc (software multiply/divide)                1,268             0
 other                                              332            28
-total                                           70,137        10,643
+total                                           70,229        10,647
 (not counted: 16,384 B in a section named .result: the board firmware's unused result log, or the emulator's shared input/output area)

@@ -9,7 +9,7 @@ Cortex-M0 instruction set) to approximate a small reader, or pair.bin (Cortex-M3
 Wait states: 0 up to 38 MHz, so 32 MHz and below are the zero-wait-state points; 64 MHz has 1; 120 has 3; 250 has 5.
 Needs: pyserial, kyber-py. TEST ONLY: published setup code.
 """
-import argparse, json, os, struct, sys, time
+import argparse, json, os, statistics, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pair_acu as pa
 import spake2plus as s
@@ -29,7 +29,7 @@ def main():
     boot = pa.report(link)
     print(f"Reader: {boot.get('platform')}  build={boot.get('build')}  RFC 9383 self-test sw={boot.get('selftest_sw')} hw={boot.get('selftest_hw')} (0 = pass)")
     out = {"boot": boot, "baud": a.baud, "max_packet": a.max_packet, "points": []}
-    print(f"{'MHz':>4} {'icache':>6} {'WS':>2} {'mode':8} {'backend':>7} {'reader cycles (min of runs)':>28} {'ms':>9}   {'wall s':>7}  ok")
+    print(f"{'MHz':>4} {'icache':>6} {'WS':>2} {'mode':8} {'backend':>7} {'reader cycles (min, passed runs)':>28} {'ms':>9}   {'wall s':>7}  passed")
     for mhz, ic in clocks:
         try:
             link.send_message(0x07, struct.pack("<HB", mhz, ic))
@@ -48,15 +48,28 @@ def main():
                     r["cycles"] = {k[4:]: int(v) for k, v in d.items() if k.startswith("cyc_") and not k.startswith("cyc_keypad")}
                     r["report"] = {k: d[k] for k in ("mhz", "flash_ws", "icache", "stack_peak", "heap_arena", "static_ram", "build", "backend") if k in d}
                     runs.append(r)
-                best = min(runs, key=lambda r: r["cycles"]["total"]); c = best["cycles"]["total"]; rp = best["report"]
-                print(f"{mhz:>4} {ic:>6} {rp.get('flash_ws','?'):>2} {'hybrid' if hybrid else 'SPAKE2+':8} {backend:>7} {c:>28,} {c/mhz/1000:>9.1f}   {best['wall_s']:>7.1f}  {all(r['ok'] for r in runs)}")
+                # all raw runs are kept; the timing comes from the runs that passed only, and is blank when none did
+                good = [r for r in runs if r["ok"]]; rp = runs[-1]["report"]
+                c = min(r["cycles"]["total"] for r in good) if good else None
+                med = int(statistics.median(r["cycles"]["total"] for r in good)) if good else None
+                wall = min(r["wall_s"] for r in good) if good else None
+                cs = f"{c:>28,}" if c is not None else f"{'(no run passed)':>28}"
+                ms = f"{c/mhz/1000:>9.1f}" if c is not None else f"{'-':>9}"
+                ws = f"{wall:>7.1f}" if wall is not None else f"{'-':>7}"
+                print(f"{mhz:>4} {ic:>6} {rp.get('flash_ws','?'):>2} {'hybrid' if hybrid else 'SPAKE2+':8} {backend:>7} {cs} {ms}   {ws}  {len(good)}/{len(runs)}")
                 out["points"].append({"mhz": mhz, "icache": ic, "backend": backend, "hybrid": hybrid, "runs": runs,
-                                      "best_total_cycles": c, "all_ok": all(r["ok"] for r in runs)})
+                                      "pass_count": len(good), "run_count": len(runs),
+                                      "best_total_cycles": c, "median_total_cycles": med, "all_ok": len(good) == len(runs)})
     last = [p for p in out["points"] if p["hybrid"]]
     if last:
         rp = last[-1]["runs"][-1]["report"]
         print(f"Memory (since the last CFG; hybrid): stack peak {rp.get('stack_peak')} B, heap {rp.get('heap_arena')} B, static RAM {rp.get('static_ram')} B")
     json.dump(out, open(a.out, "w"), indent=1); print("saved", a.out)
+    bad = [p for p in out["points"] if not p["all_ok"]]
+    if boot.get("selftest_sw") != "0": bad.append({"mhz": "-", "hybrid": "-", "pass_count": "self-test"})
+    if bad:
+        print("FAILED at:", "; ".join(f"{p['mhz']} MHz {'hybrid' if p['hybrid'] else 'SPAKE2+'} ({p['pass_count']}/{p.get('run_count', '?')} passed)" for p in bad)); sys.exit(1)
+    print("all runs passed")
 
 if __name__ == "__main__":
     main()

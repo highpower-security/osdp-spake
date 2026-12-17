@@ -51,6 +51,9 @@ static uint8_t out_buf[2048]; static uint8_t out_type; static uint16_t out_total
 
 /* pairing state */
 static spake2p_result result; static spake2p_timing timing; static int paired = -1, last_error;
+/* Exchange state: a MSG3 is judged only while an exchange is pending (MSG1 accepted and answered, MSG3 not yet seen).
+   CFG, a failed MSG1 and any MSG3 end it; the result is wiped then. */
+static int pending;
 static int clk_status;
 static uint32_t rx_bytes, tx_bytes, packets_in, packets_out, crc_errors;
 
@@ -107,6 +110,7 @@ static void handle_message(void)
     }
     rx_bytes = tx_bytes = packets_in = packets_out = crc_errors = 0;     /* counters start at CFG */
     paired = -1; out_ready = 0; memset(&timing, 0, sizeof timing);
+    pending = 0; last_error = 0; memset(&result, 0, sizeof result);        /* a new configuration starts clean */
     if (E->mem_paint) E->mem_paint();                                    /* stack and heap peaks count from here */
     break;
   case 0x07:   /* SETCLK */
@@ -118,17 +122,21 @@ static void handle_message(void)
                            strlen(PAIR_REC_ID_PROVER), (const uint8_t *)PAIR_REC_ID_VERIFIER, strlen(PAIR_REC_ID_VERIFIER), {0}, {0} };
     memcpy(rec.w0, PAIR_REC_W0, 32); memcpy(rec.L, PAIR_REC_L, 64);
     size_t need = SPAKE2P_PT + (hybrid ? MLKEM768_EK : 0);
+    pending = 0; memset(&result, 0, sizeof result);                       /* a new MSG1 replaces any earlier exchange */
     if (in_have != need) { last_error = -100; paired = 0; break; }
     const pair_ec *ec = backend_hw && E->ec_hw ? E->ec_hw : E->ec_sw;
     last_error = spake2p_verifier_respond(ec, &rec, in_buf, hybrid ? in_buf + SPAKE2P_PT : NULL, NULL, &result, &timing);
     if (last_error) { paired = 0; break; }
+    pending = 1;
     uint8_t *o = out_buf; size_t n = 0;
     memcpy(o + n, result.shareV, SPAKE2P_PT); n += SPAKE2P_PT;
     if (hybrid) { memcpy(o + n, result.kem_ct, MLKEM768_CT); n += MLKEM768_CT; }
     queue_out(0x82, out_buf, n);
     break; }
   case 0x03:   /* MSG3: confirmP */
-    paired = in_have == 32 && last_error == 0 && spake2p_check_confirmP(&result, in_buf);
+    paired = pending && in_have == 32 && spake2p_check_confirmP(&result, in_buf);
+    pending = 0;                                          /* one try per exchange: a repeated MSG3 is refused */
+    if (paired != 1) memset(&result, 0, sizeof result);   /* a refused exchange leaves no keys behind */
     /* MSG4: the reader's tag goes out only after the controller's tag has verified; a refusal is one zero byte */
     if (paired == 1) queue_out(0x84, result.confirmV, 32); else { uint8_t st = 0; queue_out(0x84, &st, 1); }
     break;
@@ -158,7 +166,7 @@ static void handle_packet(const uint8_t *p, size_t len)
   if (cmd == 0x80 && dn >= 8 && !memcmp(d, VC, 3)) {        /* osdp_MFG fragment */
     uint8_t type = d[3]; uint16_t off = (uint16_t)(d[4] | d[5] << 8), total = (uint16_t)(d[6] | d[7] << 8); size_t n = dn - 8;
     int blob = type == 0x04;                                  /* BLOB: any length, not stored */
-    if ((!blob && total > sizeof in_buf) || off + n > total || (off != 0 && (type != in_type || off != in_have))) { uint8_t why = 1; send_reply(seq, 0x41, &why, 1); return; }
+    if ((!blob && total > sizeof in_buf) || off + n > total || (off != 0 && (type != in_type || off != in_have || total != in_total))) { uint8_t why = 1; send_reply(seq, 0x41, &why, 1); return; }
     if (off == 0) { in_type = type; in_total = total; in_have = 0; }
     if (!blob) memcpy(in_buf + off, d + 8, n);
     in_have = (uint16_t)(off + n);

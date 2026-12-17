@@ -6,3 +6,7 @@ host/pair_results.json
 host/pair_run_log.txt
 host/sweep_*.json
 host/sweep_run_log.txt
+pair/native/pd_native
+pair/native/mlkem.o
+pair/native/pd_native.log
+pair/native/native_results.json

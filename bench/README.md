@@ -18,7 +18,7 @@ side is `host/pair_acu.py` (pure Python). Results and what they mean: `../docs/M
 tools/fetch_deps.sh && tools/prepare.py            # once
 make -C pair                                       # Cortex-M33 firmware   -> build/pair/pair.bin
 make -C pair M0=1 && make -C pair M0=1 sizes       # Cortex-M0 instruction set -> build/pair_m0/pair.bin (OPT=-Os for size)
-make -C pair/native                                # native test build (Linux/macOS)
+make -C pair/native test                           # native test: reader vs Python controller; exit status 0 only if every check passes (for CI)
 sh pair/m0emu/run.sh -O2 1                         # Cortex-M0 emulation (needs: pip install unicorn capstone kyber-py pyserial)
 ```
 

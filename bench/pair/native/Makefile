@@ -7,4 +7,5 @@ MBSRC := $(addprefix $(MBED)/library/,sha256.c bignum.c bignum_core.c ecp.c ecp_
 SRC := native_main.c ../pd.c ../spake2p.c ../ec_sw.c ../glue.c ../pair_record.c $(MBSRC)
 pd_native: $(SRC) mlkem.o ; $(CC) $(CFLAGS) $(SRC) mlkem.o -o $@
 mlkem.o: $(ROOT)/pq/mlkem768.c ; $(CC) -O2 -std=c99 -I$(ROOT)/pq -I$(MLKEM)/mlkem -c $< -o $@
-clean: ; rm -f pd_native mlkem.o
+test: pd_native ; sh test.sh
+clean: ; rm -f pd_native mlkem.o pd_native.log native_results.json

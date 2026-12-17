@@ -71,13 +71,26 @@ class Link:
             off += len(chunk)
             if off >= len(payload): return
     def receive_message(self, mtype, timeout=10.0):
+        """Fragments must agree on one total length and cover the message once, in order, with no gap or overlap.
+        A repeated fragment (same offset, same bytes) is a retry and is ignored; anything else inconsistent is an error."""
         end = time.monotonic() + timeout; parts = {}; total = None
         while time.monotonic() < end:
             rep, d = self.command(0x60)
             if rep == 0x90 and d[:3] == VC and d[3] == mtype:
-                off, tot = struct.unpack("<HH", d[4:8]); parts[off] = d[8:]; total = tot
-                if sum(len(v) for v in parts.values()) >= total:
-                    return b"".join(parts[k] for k in sorted(parts))
+                off, tot = struct.unpack("<HH", d[4:8]); data = d[8:]
+                if total is None: total = tot
+                elif tot != total: raise RuntimeError(f"message 0x{mtype:02x}: the total length changed ({total} -> {tot})")
+                if off in parts:
+                    if parts[off] != data: raise RuntimeError(f"message 0x{mtype:02x}: fragment at {off} repeated with different bytes")
+                    continue
+                parts[off] = data
+                keys = sorted(parts)
+                for o1, o2 in zip(keys, keys[1:]):
+                    if o1 + len(parts[o1]) > o2: raise RuntimeError(f"message 0x{mtype:02x}: fragments overlap at {o2}")
+                last = keys[-1] + len(parts[keys[-1]])
+                if last > total: raise RuntimeError(f"message 0x{mtype:02x}: more bytes than the total length")
+                if all(o1 + len(parts[o1]) == o2 for o1, o2 in zip(keys, keys[1:])) and keys[0] == 0 and last == total:
+                    return b"".join(parts[o] for o in keys)             # one piece after another from 0 to total
         raise TimeoutError(f"message 0x{mtype:02x} not received")
 
 def wrong_code_test(link, hybrid):
@@ -86,6 +99,30 @@ def wrong_code_test(link, hybrid):
     link.send_message(0x01, bytes([0, hybrid]) + struct.pack("<H", link.max_packet))
     r = pair_once(link, hybrid, w0, w1)        # the controller's confirmP is wrong, so the reader must refuse: one zero byte, no confirmV
     return (not r["ok"]) and r["msg4_bytes"] == 1
+
+def cfg(link, hybrid, backend=0):
+    link.send_message(0x01, bytes([backend, hybrid]) + struct.pack("<H", link.max_packet))
+
+def sequence_tests(link, w0, w1):
+    """The reader's state machine and fragment rules. Each entry is True when the reader behaved as required."""
+    res = {}
+    for hybrid in (0, 1):
+        m = "hybrid" if hybrid else "spake2+"
+        cfg(link, hybrid)                                              # 1. a MSG3 with no MSG1 before it is refused
+        link.send_message(0x03, bytes(32)); res[f"{m}: MSG3 without MSG1 refused"] = link.receive_message(0x84) == b"\x00"
+        cfg(link, hybrid)                                              # 2. a valid MSG3 is accepted once; its replay is refused
+        r = pair_once(link, hybrid, w0, w1)
+        link.send_message(0x03, bytes.fromhex(r["confirmP_hex"])); res[f"{m}: replayed MSG3 refused"] = r["ok"] and link.receive_message(0x84) == b"\x00"
+        cfg(link, hybrid)                                              # 3. a new CFG wipes the old exchange: the old confirmP no longer works
+        link.send_message(0x03, bytes.fromhex(r["confirmP_hex"])); res[f"{m}: MSG3 after CFG refused"] = link.receive_message(0x84) == b"\x00"
+    def frag(off, total, n, seq_type=0x04):                            # 4. fragment rules, with a BLOB (type 4)
+        return link.command(0x80, VC + bytes([seq_type]) + struct.pack("<HH", off, total) + bytes(n))[0]
+    res["fragment: first piece accepted"] = frag(0, 40, 20) == 0x40
+    res["fragment: changed total length refused"] = frag(20, 41, 20) == 0x41
+    res["fragment: gap refused"] = frag(30, 40, 10) == 0x41
+    res["fragment: overlap refused"] = frag(10, 40, 20) == 0x41
+    res["fragment: contiguous rest accepted"] = frag(20, 40, 20) == 0x40
+    return res
 
 def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
     # Before the clock starts (a controller can do these in advance): x, shareP, the ML-KEM key pair.
@@ -98,6 +135,7 @@ def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
     t_msg1 = time.monotonic() - t0
     msg2 = link.receive_message(0x82)
     t1 = time.monotonic()
+    if len(msg2) != 65 + (1088 if hybrid else 0): raise RuntimeError(f"MSG2 is {len(msg2)} bytes: expected shareV (65)" + (" and the ML-KEM ciphertext (1088)" if hybrid else "") + " only")
     Y = s.dec(msg2[:65])
     TT, Z, V = s.prover_finish(s.CONTEXT_HYBRID if hybrid else s.CONTEXT_PLAIN, ID_P, ID_V, w0, w1, x, X, Y)
     k_main = s.sha256(TT)
@@ -111,8 +149,9 @@ def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
     link.send_message(0x03, confirmP)                                 # MSG3
     msg4 = link.receive_message(0x84)                                 # MSG4: confirmV (32 B) if the reader accepted confirmP, else one zero byte
     ok = msg4 == s.mac(kcv, s.enc(X))                                 # the reader proves it got the same key
+    if len(msg4) not in (1, 32): raise RuntimeError(f"MSG4 is {len(msg4)} bytes: expected confirmV (32) or a one-byte refusal")
     wall = time.monotonic() - t0
-    return {"ok": ok, "msg4_bytes": len(msg4), "wall_s": wall, "host_compute_s": host, "msg1_until_ack_s": t_msg1,
+    return {"ok": ok, "msg4_bytes": len(msg4), "confirmP_hex": confirmP.hex(), "wall_s": wall, "host_compute_s": host, "msg1_until_ack_s": t_msg1,
             "bytes_to_reader": link.tx, "bytes_from_reader": link.rx, "packets": link.packets, "retries": link.retries,
             "payload_bytes": len(msg1) + len(msg2) + 32 + len(msg4), "k_shared_check": kshared[:4].hex()}
 
@@ -157,6 +196,8 @@ def main():
                       f" bytes {r['bytes_to_reader']}->/{r['bytes_from_reader']}<- in {r['packets']} polls/commands, payload {r['payload_bytes']}")
     results["wrong_code_refused"] = {m: wrong_code_test(link, h) for m, h in (("spake2+", 0), ("hybrid", 1))}
     print("Wrong setup code refused:", results["wrong_code_refused"])
+    results["sequence_tests"] = sequence_tests(link, w0, w1)
+    for k, v in results["sequence_tests"].items(): print(f"  {'ok  ' if v else 'FAIL'} {k}")
     results["keypad"] = {"pbkdf2_iterations": rep.get("keypad_pbkdf2_iterations"),
                          "pbkdf2_ms": int(rep.get("cyc_keypad_pbkdf2", 0)) / float(rep["mhz"]) / 1000,
                          "L_ms": int(rep.get("cyc_keypad_L", 0)) / float(rep["mhz"]) / 1000}
@@ -166,6 +207,16 @@ def main():
         print(f"Throughput {t['bytes']} B: to reader {t['to_reader_Bps']:.0f} B/s, from reader {t['from_reader_Bps']:.0f} B/s")
     json.dump(results, open(a.out, "w"), indent=1)
     print("saved", a.out)
+    # the exit status says whether every required check passed (the report above is saved first)
+    failed = []
+    if rep.get("selftest_sw") != "0": failed.append("software RFC 9383 self-test")
+    if rep.get("selftest_hw") not in ("0", "99"): failed.append("PKA RFC 9383 self-test")
+    failed += [f"pairing run {i + 1} ({r['hybrid'] and 'hybrid' or 'SPAKE2+'})" for i, r in enumerate(results["runs"]) if not r["ok"]]
+    failed += [f"wrong-code check ({m})" for m, v in results["wrong_code_refused"].items() if not v]
+    failed += [f"sequence test: {k}" for k, v in results["sequence_tests"].items() if not v]
+    if failed:
+        print("FAILED:", "; ".join(failed)); sys.exit(1)
+    print("all required checks passed")
 
 if __name__ == "__main__":
     main()
