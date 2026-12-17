@@ -84,13 +84,8 @@ def wrong_code_test(link, hybrid):
     """A controller with the wrong setup code must not get a key: the reader's confirmV does not check out."""
     w0, w1 = s.derive_w(b"20261216", ID_P, ID_V)
     link.send_message(0x01, bytes([0, hybrid]) + struct.pack("<H", link.max_packet))
-    try:
-        pair_once(link, hybrid, w0, w1)
-    except RuntimeError as e:
-        if "confirmV" in str(e):
-            link.send_message(0x03, bytes(32)); st = link.receive_message(0x84)     # and a made-up confirmP is refused
-            return st == b"\x00"
-    return False
+    r = pair_once(link, hybrid, w0, w1)        # the controller's confirmP is wrong, so the reader must refuse: one zero byte, no confirmV
+    return (not r["ok"]) and r["msg4_bytes"] == 1
 
 def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
     # Before the clock starts (a controller can do these in advance): x, shareP, the ML-KEM key pair.
@@ -103,23 +98,23 @@ def pair_once(link, hybrid, w0, w1, compute_timeout=15.0):
     t_msg1 = time.monotonic() - t0
     msg2 = link.receive_message(0x82)
     t1 = time.monotonic()
-    Y = s.dec(msg2[:65]); confirmV = msg2[65:97]
+    Y = s.dec(msg2[:65])
     TT, Z, V = s.prover_finish(s.CONTEXT_HYBRID if hybrid else s.CONTEXT_PLAIN, ID_P, ID_V, w0, w1, x, X, Y)
     k_main = s.sha256(TT)
     if hybrid:
-        ct = msg2[97:97 + 1088]; ss = ML_KEM_768.decaps(dk, ct)
+        ct = msg2[65:65 + 1088]; ss = ML_KEM_768.decaps(dk, ct)
         kcp, kcv, kshared = s.hybrid_keys(k_main, ss, ek, ct)
     else:
         _, kcp, kcv, kshared = s.key_schedule(TT)
-    if s.mac(kcv, s.enc(X)) != confirmV: raise RuntimeError("confirmV wrong: the reader got a different key")
     confirmP = s.mac(kcp, s.enc(Y))
     host += time.monotonic() - t1
     link.send_message(0x03, confirmP)                                 # MSG3
-    status = link.receive_message(0x84)                               # MSG4
+    msg4 = link.receive_message(0x84)                                 # MSG4: confirmV (32 B) if the reader accepted confirmP, else one zero byte
+    ok = msg4 == s.mac(kcv, s.enc(X))                                 # the reader proves it got the same key
     wall = time.monotonic() - t0
-    return {"ok": status == b"\x01", "wall_s": wall, "host_compute_s": host, "msg1_until_ack_s": t_msg1,
+    return {"ok": ok, "msg4_bytes": len(msg4), "wall_s": wall, "host_compute_s": host, "msg1_until_ack_s": t_msg1,
             "bytes_to_reader": link.tx, "bytes_from_reader": link.rx, "packets": link.packets, "retries": link.retries,
-            "payload_bytes": len(msg1) + len(msg2) + 32 + 1, "k_shared_check": kshared[:4].hex()}
+            "payload_bytes": len(msg1) + len(msg2) + 32 + len(msg4), "k_shared_check": kshared[:4].hex()}
 
 def report(link):
     link.send_message(0x06, b"")

@@ -184,7 +184,7 @@ The reader therefore does one encapsulation only. It never generates a key pair 
 | 3 | controller to reader | confirmP (32 B) | 32 B |
 | 4 | reader to controller | confirmV (32 B), sent only after confirmP verified | 32 B |
 
-The four messages add up to 2,466 bytes of payload. The benchmark’s native test run showed 2,467 bytes. The one-byte difference is in message 4: the benchmark still sends the reader’s 32-byte confirmV in message 2 and uses message 4 for a one-byte status, while the design sends confirmV in message 4 only after the controller’s tag has verified.
+The four messages add up to 2,466 bytes of payload. The benchmark’s native test run showed the same figure.
 
 The benchmark firmware sent the reader’s confirmation in message 2. The order above is the safer one (section 6) and moves the same 32 bytes to message 4, so the total does not change. The reader refuses to continue if message 1 arrives without ek, so a man in the middle cannot strip ML-KEM and force plain SPAKE2+. The mode is also part of the SPAKE2+ context string, so a downgrade would produce different keys and fail confirmation.
 
@@ -383,8 +383,8 @@ None of these figures was measured by us on a Cortex-M0. Our own board run (STM3
 | Item | Value | Source |
 | --- | --- | --- |
 | Pairing payload, hybrid, 4 messages | 2,466 B | message sizes in section 5 |
-| Bytes on the wire, hybrid, 25 fragments | 3,067 B (1,585 + 1,482) | our native PC test run, not a board |
-| Time to send 3,067 B at 9,600 baud, 8N1 | 3.2 s before polling gaps | arithmetic: 960 B/s |
+| Bytes on the wire, hybrid, 25 fragments | 3,066 B (1,585 + 1,481) | our native PC test run, not a board |
+| Time to send 3,066 B at 9,600 baud, 8N1 | 3.2 s before polling gaps | arithmetic: 960 B/s |
 | Benchmark firmware size, Cortex-M33 | 63 KB flash | our STM32H573 build, with generic Mbed TLS elliptic-curve code and a test harness |
 | P-256 ECDH (one scalar multiplication), Cortex-M0 at 48 MHz | 922 ms, about 44 million cycles | [p256-m README](https://github.com/mpg/p256-m) |
 | p256-m code size and stack on Cortex-M0 | 2,988 B code, 640 B stack | [p256-m README](https://github.com/mpg/p256-m) |

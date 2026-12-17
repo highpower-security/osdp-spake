@@ -48,7 +48,7 @@ Memory is treated as zero wait state. Board runs on the STM32H573I-DK are the ne
   48 MHz).
 - **A change made during this work:** `ec_sw.c` used to do a full point multiplication by the public scalar 1 when adding X in
   T = X − w0·M. It now adds the point directly. That took the reader from 137 M to 112 M cycles (137 M is what the first emulator run showed, before the change).
-- **Time on the 9,600-baud link is separate and about the same size.** The hybrid exchange is 3,067 bytes on the wire (25
+- **Time on the 9,600-baud link is separate and about the same size.** The hybrid exchange is 3,066 bytes on the wire (25
   fragments), about 3.2 s. With the reader's compute at 48 MHz the whole pairing is about 6 s.
 - **Estimate, not measured:** if the registration record also stored w0·M and w0·N (128 more bytes), two of the multiplications
   disappear (about 49 M cycles), leaving about 63 M cycles, 1.3 s at 48 MHz.
@@ -92,9 +92,8 @@ stack figure is for mlkem-native's default configuration; it was not tuned.
   count does not depend on those values.
 - The hybrid key schedule is this design's own and has not had an outside review (see `PAIRING.md` section 9). The benchmark and
   its Python controller use the same schedule and SPAKE2+ context strings as `PAIRING.md` section 6 (the first version of the
-  benchmark did not; the cycle counts are unchanged by the alignment).
-- The benchmark still sends the reader's `confirmV` in message 2; the design sends it in message 4, after the controller's tag
-  has verified.
+  benchmark did not; the cycle counts are unchanged by the alignment). It also sends `confirmV` in message 4 only after the
+  controller's tag has verified, as the design does.
 - The controller's cost (keygen, decapsulation, SPAKE2+ prover) is not measured here; it runs on a larger processor.
 
 ## Next: the real board

@@ -124,13 +124,13 @@ static void handle_message(void)
     if (last_error) { paired = 0; break; }
     uint8_t *o = out_buf; size_t n = 0;
     memcpy(o + n, result.shareV, SPAKE2P_PT); n += SPAKE2P_PT;
-    memcpy(o + n, result.confirmV, 32); n += 32;
     if (hybrid) { memcpy(o + n, result.kem_ct, MLKEM768_CT); n += MLKEM768_CT; }
     queue_out(0x82, out_buf, n);
     break; }
   case 0x03:   /* MSG3: confirmP */
     paired = in_have == 32 && last_error == 0 && spake2p_check_confirmP(&result, in_buf);
-    { uint8_t st = (uint8_t)paired; queue_out(0x84, &st, 1); }
+    /* MSG4: the reader's tag goes out only after the controller's tag has verified; a refusal is one zero byte */
+    if (paired == 1) queue_out(0x84, result.confirmV, 32); else { uint8_t st = 0; queue_out(0x84, &st, 1); }
     break;
   case 0x04: break;   /* BLOB: discarded */
   case 0x05: if (in_have >= 2) queue_out(0x85, NULL, (uint16_t)(in_buf[0] | in_buf[1] << 8)); break;   /* BLOB of any length, made as it is sent */

@@ -10,9 +10,9 @@
   "z_point": 24592663,
   "v_point": 24570412,
   "transcript": 90995,
-  "kem_encaps": 2262888,
+  "kem_encaps": 2263263,
   "keys": 562324,
-  "total": 112158111
+  "total": 112158486
  },
  "reader_selftest_cycles": 109783151,
  "mlkem768_cycles": {
