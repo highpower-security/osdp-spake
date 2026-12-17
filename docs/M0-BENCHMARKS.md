@@ -1,11 +1,11 @@
-# SPAKE2+ with ML-KEM-768 on a Cortex-M0: measured in an emulator
+# SPAKE2+ with ML-KEM-768 on a Cortex-M0: emulator, checked on an STM32H573 board
 
 Dan DeMerchant, Highpower Security Products · December 16, 2026 · TEST ONLY, nothing here is a product.
 
-This is what the reader's side of the pairing in `PAIRING.md` costs on a Cortex-M0. **These are emulator numbers, not board
-numbers.** The same C code (Mbed TLS 3.6.2 for P-256 and SHA-256, mlkem-native 2.0.0 for ML-KEM-768) was built for the
+This is what the reader's side of the pairing in `PAIRING.md` costs on a Cortex-M0. **The main figures are emulator numbers; the board run at the end
+checks them on a Cortex-M33, which is not an M0.** The same C code (Mbed TLS 3.6.2 for P-256 and SHA-256, mlkem-native 2.0.0 for ML-KEM-768) was built for the
 ARMv6-M instruction set and run in a Cortex-M0 emulator that counts cycles with the M0's published instruction timing.
-Memory is treated as zero wait state. Board runs on the STM32H573I-DK are the next step (see the end).
+Memory is treated as zero wait state. The same code was then run on an STM32H573I-DK (see the end).
 
 ## What was run
 
@@ -64,8 +64,8 @@ Memory is treated as zero wait state. Board runs on the STM32H573I-DK are the ne
 The emulation is within about 5% of the published figures, although the library differs (mlkem-native here, PQClean there). That
 supports the cycle model. It does not prove it for P-256, which runs different code (Mbed TLS's Thumb-1 assembly). The p256-m
 README reports 922 ms for P-256 ECDH at 48 MHz on a Cortex-M0 (about 44 M cycles), against 24.6 M here. p256-m is built for
-small code and RAM (about 3 KB of code and 640 B of stack), so the two are not directly comparable. The board run will check
-this.
+small code and RAM (about 3 KB of code and 640 B of stack), so the two are not directly comparable. The board run below checks the whole reader, not this single
+step.
 
 ## Memory
 
@@ -96,10 +96,36 @@ stack figure is for mlkem-native's default configuration; it was not tuned.
   controller's tag has verified, as the design does.
 - The controller's cost (keygen, decapsulation, SPAKE2+ prover) is not measured here; it runs on a larger processor.
 
-## Next: the real board
+## Board run, December 17, 2026
 
-`bench/host/run_sweep.command` flashes `pair_m0.bin` and sweeps the H573's core clock from 250 MHz down to 16 MHz (zero flash wait
-states at 32 MHz and below), then repeats with the Cortex-M33 build and the on-chip P-256 accelerator. The M33 core runs the
-M0 build natively, so its cycle counts at zero wait states should land close to the emulator's 112 M. If they do, the emulator is
-validated on real silicon, apart from the multiplier option. Neither the sweep nor the new clock-change code has run on a board
-yet.
+Run on an STM32H573I-DK (Cortex-M33). `pair_m0.bin` is the Cortex-M0 instruction-set build, so the M33 core executes M0 code. The
+M33 has a shorter pipeline and cheaper branches than an M0, so this is **not** a Cortex-M0 measurement. It is the same code on
+real silicon, and a check on the emulator. Two runs per point, all passed. Cycles are the reader's compute, counted by the board.
+
+| Core clock | Flash wait states | Icache | SPAKE2+ cycles | Hybrid cycles | Hybrid time |
+|---|---|---|---|---|---|
+| 250 MHz | 5 | on | 98.2 M | 100.5 M | 0.40 s |
+| 250 MHz | 5 | off | 153.4 M | 156.9 M | 0.63 s |
+| 120 MHz | 3 | off | 123.0 M | 126.1 M | 1.05 s |
+| 64 MHz | 1 | off | 101.2 M | 103.4 M | 1.62 s |
+| 32 MHz | 0 | off | 94.6 M | 96.6 M | 3.02 s |
+| 16 MHz | 0 | off | 94.8 M | 96.7 M | 6.04 s |
+
+- At zero wait states (32 and 16 MHz) the cycle count does not change with the clock, as it should: about 94.7 M for SPAKE2+ and
+  96.7 M for the hybrid. The emulator said 112.2 M for the hybrid, so the emulator is about 16% higher than the M33 core. That is
+  the direction expected for a slower core. It shows the emulator is not optimistic against this silicon. It does not prove the
+  emulator's M0 timing, which would need a real M0 part.
+- Hybrid minus SPAKE2+ is about 2.0 M cycles on the board (emulator: ML-KEM encapsulation 2.26 M plus key schedule 0.56 M).
+- Flash wait states cost real cycles: at 250 MHz with the instruction cache off the same code takes 62% more cycles than at zero
+  wait states, and the cache brings it back to within 4%. A part with no flash cache will pay the wait states.
+- Time at an M0-class clock, from the zero-wait-state count: about 2.0 s at 48 MHz and 6.0 s at 16 MHz for the hybrid pairing.
+  The emulator figures were 2.34 s and 7.01 s.
+- The Cortex-M33 build (not M0 code) takes 57.3 M cycles for SPAKE2+ at zero wait states, and the on-chip P-256 accelerator takes
+  11.4 M (45 ms at 250 MHz). The hybrid costs about 1.3 M more with the accelerator.
+- Memory on the board, hybrid: stack peak 18.6 KB, heap 3.4 KB, static RAM 10.7 KB. These include the benchmark's packet buffers and
+  harness. The emulator's ML-KEM encapsulation stack was 17.2 KB and the SPAKE2+ heap was the same 3,404 B.
+- Pairing over the 9,600-baud link took 3.3 to 3.5 s with the compute at 250 MHz, so the link, not the reader, is the long part
+  until the reader's clock drops below about 32 MHz.
+
+Not covered: a real Cortex-M0 or M0+ part, the 32-cycle multiplier option (emulator only: 216.7 M cycles), and any part with a
+different flash cache.
