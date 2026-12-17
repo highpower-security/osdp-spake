@@ -129,5 +129,17 @@ real silicon, and a check on the emulator. Two runs per point, all passed. Cycle
 
 The raw results are in `bench/results/board/`.
 
+Which code in `pair_m0.bin` is Cortex-M0 only (built with `-mcpu=cortex-m0`; disassembled, no M33-only instructions found):
+
+- Mbed TLS 3.6.2: `sha256.c`, `bignum.c`, `bignum_core.c`, `ecp.c`, `ecp_curves.c`, `platform_util.c`, `constant_time.c`
+- ML-KEM-768: `pq/mlkem768.c` with mlkem-native 2.0.0
+- This project's reader code: `spake2p.c`, `ec_sw.c`, `pd.c`, `glue.c`, `pair_record.c`
+- Linked with the ARMv6-M libc and libgcc (software 64-bit multiply). This is set in the Makefile; the linked library code was not disassembled.
+
+Built for the Cortex-M33 and not part of the timed pairing: `main.c` (clock changes, instruction cache, cycle counter), `ec_hw.c` (the
+on-chip P-256 accelerator), the ST HAL, the startup and system files, the RNG, `hpsp_rng.c` and `prime256v1.c`. Because of these the linked
+image reports ARMv8-M overall. The Makefile variables are `CRYPTOARCH` (M0) and `ARCH` (board).
+
+
 Not covered: a real Cortex-M0 or M0+ part, the 32-cycle multiplier option (emulator only: 216.7 M cycles), and any part with a
 different flash cache.
