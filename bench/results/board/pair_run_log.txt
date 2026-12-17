@@ -1,0 +1,38 @@
+--- Python environment (first run installs pyserial and kyber-py) ---
+WARNING: You are using pip version 21.2.4; however, version 26.0.1 is available.
+You should consider upgrading via the '/Users/dan/Downloads/pair-sweep/.venv-pair/bin/python3 -m pip install --upgrade pip' command.
+--- flashing pair.bin ---
+[39;49m[0m[00;32mDownload verified successfully
+Serial port: /dev/cu.usbmodem21103
+Reader: STM32H573 Cortex-M33 at 250 MHz; RFC 9383 self-test: software 0, hardware 0 (0 = pass)
+SPAKE2+  software (Mbed TLS 3.6.2)  ok=True wall=0.58 s (reader compute 240.9 ms, host 34 ms) bytes 145->/145<- in 4 polls/commands, payload 194
+SPAKE2+  software (Mbed TLS 3.6.2)  ok=True wall=0.58 s (reader compute 240.9 ms, host 33 ms) bytes 145->/145<- in 4 polls/commands, payload 194
+SPAKE2+  software (Mbed TLS 3.6.2)  ok=True wall=0.58 s (reader compute 240.7 ms, host 33 ms) bytes 145->/145<- in 4 polls/commands, payload 194
+hybrid   software (Mbed TLS 3.6.2)  ok=True wall=3.50 s (reader compute 245.9 ms, host 42 ms) bytes 1585->/1481<- in 25 polls/commands, payload 2466
+hybrid   software (Mbed TLS 3.6.2)  ok=True wall=3.50 s (reader compute 246.9 ms, host 41 ms) bytes 1585->/1481<- in 25 polls/commands, payload 2466
+hybrid   software (Mbed TLS 3.6.2)  ok=True wall=3.50 s (reader compute 246.3 ms, host 42 ms) bytes 1585->/1481<- in 25 polls/commands, payload 2466
+SPAKE2+  hardware (STM32H573 PKA)   ok=True wall=0.38 s (reader compute 45.4 ms, host 34 ms) bytes 145->/145<- in 4 polls/commands, payload 194
+SPAKE2+  hardware (STM32H573 PKA)   ok=True wall=0.38 s (reader compute 45.5 ms, host 34 ms) bytes 145->/145<- in 4 polls/commands, payload 194
+SPAKE2+  hardware (STM32H573 PKA)   ok=True wall=0.38 s (reader compute 45.3 ms, host 34 ms) bytes 145->/145<- in 4 polls/commands, payload 194
+hybrid   hardware (STM32H573 PKA)   ok=True wall=3.31 s (reader compute 51.0 ms, host 42 ms) bytes 1585->/1481<- in 25 polls/commands, payload 2466
+hybrid   hardware (STM32H573 PKA)   ok=True wall=3.31 s (reader compute 51.1 ms, host 41 ms) bytes 1585->/1481<- in 25 polls/commands, payload 2466
+hybrid   hardware (STM32H573 PKA)   ok=True wall=3.31 s (reader compute 51.0 ms, host 41 ms) bytes 1585->/1481<- in 25 polls/commands, payload 2466
+Wrong setup code refused: {'spake2+': True, 'hybrid': True}
+  ok   spake2+: MSG3 without MSG1 refused
+  ok   spake2+: replayed MSG3 refused
+  ok   spake2+: MSG3 after CFG refused
+  ok   hybrid: MSG3 without MSG1 refused
+  ok   hybrid: replayed MSG3 refused
+  ok   hybrid: MSG3 after CFG refused
+  ok   fragment: first piece accepted
+  ok   fragment: changed total length refused
+  ok   fragment: gap refused
+  ok   fragment: overlap refused
+  ok   fragment: contiguous rest accepted
+Keypad code on the reader: PBKDF2 x1000 174.3 ms + L 12.3 ms
+Throughput 2048 B: to reader 781 B/s, from reader 771 B/s
+Throughput 8192 B: to reader 785 B/s, from reader 781 B/s
+saved pair_results.json
+all required checks passed
+
+Done. Press any key to close.

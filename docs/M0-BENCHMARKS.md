@@ -127,5 +127,7 @@ real silicon, and a check on the emulator. Two runs per point, all passed. Cycle
 - Pairing over the 9,600-baud link took 3.3 to 3.5 s with the compute at 250 MHz, so the link, not the reader, is the long part
   until the reader's clock drops below about 32 MHz.
 
+The raw results are in `bench/results/board/`.
+
 Not covered: a real Cortex-M0 or M0+ part, the 32-cycle multiplier option (emulator only: 216.7 M cycles), and any part with a
 different flash cache.

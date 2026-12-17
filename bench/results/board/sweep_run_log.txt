@@ -1,0 +1,44 @@
+WARNING: You are using pip version 21.2.4; however, version 26.0.1 is available.
+You should consider upgrading via the '/Users/dan/Downloads/pair-sweep/.venv-pair/bin/python3 -m pip install --upgrade pip' command.
+--- flashing pair_m0.bin ---
+[39;49m[0m[00;32mDownload verified successfully
+Serial port: /dev/cu.usbmodem21103
+Reader: STM32H573 (Cortex-M33 core) running Cortex-M0 instruction-set code  build=m0-isa  RFC 9383 self-test sw=0 hw=0 (0 = pass)
+ MHz icache WS mode     backend reader cycles (min, passed runs)        ms    wall s  passed
+ 250      1  5 SPAKE2+        0                   98,244,653     393.0       0.7  2/2
+ 250      1  5 hybrid         0                  100,515,943     402.1       3.7  2/2
+ 250      0  5 SPAKE2+        0                  153,416,818     613.7       1.0  2/2
+ 250      0  5 hybrid         0                  156,860,977     627.4       3.9  2/2
+ 120      0  3 SPAKE2+        0                  122,978,857    1024.8       1.4  2/2
+ 120      0  3 hybrid         0                  126,050,105    1050.4       4.3  2/2
+  64      0  1 SPAKE2+        0                  101,242,182    1581.9       1.9  2/2
+  64      0  1 hybrid         0                  103,392,127    1615.5       4.9  2/2
+  32      0  0 SPAKE2+        0                   94,600,097    2956.3       3.3  2/2
+  32      0  0 hybrid         0                   96,630,350    3019.7       6.3  2/2
+  16      0  0 SPAKE2+        0                   94,811,040    5925.7       6.3  2/2
+  16      0  0 hybrid         0                   96,659,794    6041.2       9.3  2/2
+Memory (since the last CFG; hybrid): stack peak 18632 B, heap 3404 B, static RAM 10672 B
+saved sweep_m0.json
+all runs passed
+--- flashing pair.bin ---
+[39;49m[0m[00;32mDownload verified successfully
+Serial port: /dev/cu.usbmodem21103
+Reader: STM32H573 Cortex-M33  build=m33  RFC 9383 self-test sw=0 hw=0 (0 = pass)
+ MHz icache WS mode     backend reader cycles (min, passed runs)        ms    wall s  passed
+ 250      1  5 SPAKE2+        0                   60,303,170     241.2       0.6  2/2
+ 250      1  5 hybrid         0                   61,470,339     245.9       3.5  2/2
+ 250      1  5 SPAKE2+        1                   11,381,213      45.5       0.4  2/2
+ 250      1  5 hybrid         1                   12,698,520      50.8       3.3  2/2
+  32      0  0 SPAKE2+        0                   57,272,124    1789.8       2.1  2/2
+  32      0  0 hybrid         0                   58,495,873    1828.0       5.1  2/2
+  32      0  0 SPAKE2+        1                   11,358,295     354.9       0.7  2/2
+  32      0  0 hybrid         1                   12,733,747     397.9       3.7  2/2
+  16      0  0 SPAKE2+        0                   57,285,235    3580.3       3.9  2/2
+  16      0  0 hybrid         0                   58,512,869    3657.1       6.9  2/2
+  16      0  0 SPAKE2+        1                   11,362,027     710.1       1.1  2/2
+  16      0  0 hybrid         1                   12,760,410     797.5       4.1  2/2
+Memory (since the last CFG; hybrid): stack peak 18448 B, heap 3404 B, static RAM 10672 B
+saved sweep_m33.json
+all runs passed
+
+Done. Press any key to close.
