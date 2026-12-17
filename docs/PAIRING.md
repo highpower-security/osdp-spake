@@ -13,6 +13,39 @@ Two mechanisms are combined.
 
 Both secrets feed one key schedule, so an attacker has to break both. SPAKE2+ alone uses P-256. A future quantum computer could use a recorded SPAKE2+ exchange to test setup-code guesses offline. ML-KEM closes that gap for an exchange that is recorded now and attacked later. It does not protect against an attacker who already has a quantum computer and is active during the pairing itself (section 9). ML-KEM alone proves nothing about who is on the other end, so the setup code is still needed.
 
+### The pairing at a glance
+
+```mermaid
+flowchart TD
+    subgraph C["Controller (ACU)"]
+        C0["Setup, off the bus<br/>code to w0, w1; ML-KEM keys"] --> C1["Send MSG1<br/>shareP and ML-KEM key"]
+        C1 --> C2["Derive keys<br/>decapsulate, SPAKE2+, HKDF"]
+        C2 --> C3["Send MSG3<br/>confirmP, 32 B"]
+        C3 --> C4["Check confirmV<br/>mismatch: stop, no key"]
+    end
+    subgraph R["Reader"]
+        R0["Provisioned<br/>holds only w0 and L"] --> R1["Check and count<br/>locked out? stop"]
+        R1 --> R2["Compute, send MSG2<br/>shareV and ciphertext"]
+        R2 --> R3["Check confirmP<br/>mismatch: one zero byte"]
+        R3 --> R4["Send MSG4<br/>confirmV, 32 B"]
+    end
+    C1 -- "MSG1" --> R1
+    R2 -- "MSG2" --> C2
+    C3 -- "MSG3" --> R3
+    R4 -- "MSG4" --> C4
+    C4 --> K["Both sides hold K_shared<br/>AES-256-CCM secure channel starts"]
+    R4 --> K
+```
+
+| Message | Direction | Contents | Size |
+| --- | --- | --- | --- |
+| MSG1 | Controller to reader | SPAKE2+ share and ML-KEM public key | 1,249 B |
+| MSG2 | Reader to controller | SPAKE2+ share and ML-KEM ciphertext | 1,153 B |
+| MSG3 | Controller to reader | `confirmP` | 32 B |
+| MSG4 | Reader to controller | `confirmV`, sent only after `confirmP` verifies; otherwise one zero byte | 32 B |
+
+Messages 1 and 2 are the key exchange: 2,402 of the 2,466 payload bytes, and where the reader does its math. Messages 3 and 4 are 32-byte checks. `confirmP` proves the controller knew the setup code, and `confirmV` proves the reader derived the same keys. Without them a wrong code would only show up later, as a channel that does not work.
+
 ## 2. Roles and what each side stores
 
 | Role | OSDP device | SPAKE2+ | ML-KEM | Stored long term |
