@@ -372,11 +372,11 @@ This sketch survives lost packets by sending the low 16 bits of the counter. If 
 
 ## 8. Load on a Cortex-M0 reader
 
-> **Update, December 16, 2026:** `M0-BENCHMARKS.md` has emulated Cortex-M0 measurements of this reader (about 2.3 s of compute at 48 MHz, about 23 to 24 KB of RAM, about 33 to 39 KB of flash). Where they differ from the estimates in this section, the measured figures replace them.
+> **Update, December 17, 2026:** `M0-BENCHMARKS.md` has emulated Cortex-M0 measurements of this reader (about 2.3 s of compute at 48 MHz, about 23 to 24 KB of RAM, about 33 to 39 KB of flash) and a board run of the same Cortex-M0 build on an STM32H573 (a Cortex-M33 core: about 2.0 s at 48 MHz). Where they differ from the estimates in this section, the measured figures replace them.
 
 On a Cortex-M0 at 48 MHz the pairing is limited by P-256 math in a compact library, not by ML-KEM or the link. One P-256 scalar multiplication takes about 0.9 s there in published measurements, the reader needs three to five of them, and the link adds about 3.2 s. Expect roughly 6 to 8 seconds in total with compact code. Hand-optimized assembly might bring that to 4 to 5 seconds, which is an assumption, not a measurement. Pairing happens once per reader.
 
-None of these figures was measured by us on a Cortex-M0. Our own board run (STM32H573, a Cortex-M33) has not been done yet. Rows marked *measured* come from our test build or from the cited sources. Rows marked *estimate* are mine.
+None of these figures was measured by us on a Cortex-M0. Our board run (STM32H573, a Cortex-M33 running the Cortex-M0 build) is in `M0-BENCHMARKS.md`; it is not an M0 either. Rows marked *measured* come from our test build or from the cited sources. Rows marked *estimate* are mine.
 
 ### Measured or published
 
@@ -440,6 +440,35 @@ This is a sketch, not a finished design. A review found the points below. Items 
 - **Random numbers.** The scalar y, RndA, RndB and the ML-KEM randomness need a good random source. Many Cortex-M0 parts have none, so a seeded generator with real entropy is needed.
 - **Packet size.** It comes from osdp\_PDCAP and may be 128 bytes, which means more fragments and more framing overhead than the 25-fragment test run.
 - **Not a standard.** SC3 is a committee proposal, and the AES-256-CCM channel here is not the SIA design.
-- **No Cortex-M0 measurement.** Every Cortex-M0 figure comes from published sources or from my estimate.
+- **No Cortex-M0 measurement.** The Cortex-M0 figures come from an emulator and from an M33 board running the M0 build (`M0-BENCHMARKS.md`), plus published sources and my estimates. No real Cortex-M0 part has been tested.
 
-Sources: [p256-m README](https://github.com/mpg/p256-m), [Benchmarking ML-KEM and ML-DSA on Cortex-M0+ (arXiv 2603.19340)](https://arxiv.org/pdf/2603.19340), [Düll et al., High-speed Curve25519 on 8-bit, 16-bit and 32-bit microcontrollers](https://link.springer.com/article/10.1007/s10623-015-0087-1), [RFC 9383 (SPAKE2+)](https://www.rfc-editor.org/rfc/rfc9383), and the project’s benchmark firmware (pull request 40).
+Sources: [p256-m README](https://github.com/mpg/p256-m), [Benchmarking ML-KEM and ML-DSA on Cortex-M0+ (arXiv 2603.19340)](https://arxiv.org/pdf/2603.19340), [Düll et al., High-speed Curve25519 on 8-bit, 16-bit and 32-bit microcontrollers](https://link.springer.com/article/10.1007/s10623-015-0087-1), [RFC 9383 (SPAKE2+)](https://www.rfc-editor.org/rfc/rfc9383), the project’s benchmark firmware (`bench/pair/`), and the [HPSP 0.6 implementation draft](https://github.com/highpower-security/hpsp-concept-demo/tree/main/spec) with its [SPAKE2+ explainer](https://github.com/highpower-security/hpsp-concept-demo/blob/main/docs/SPAKE2PLUS.md).
+
+## 10. Compared with HPSP commissioning
+
+HPSP (the High Performance Security Protocol, version 0.6) also pairs a new reader with a setup code and SPAKE2+, and also adds ML-KEM-768. The two designs share the same SPAKE2+ and differ in where the post-quantum part sits, and in what surrounds the pairing. This comparison is from the HPSP 0.6 draft and its SPAKE2+ explainer, read on December 17, 2026.
+
+| | HPSP 0.6 commissioning | This OSDP sketch |
+| --- | --- | --- |
+| Link | Ethernet, TCP port 7501, open only during a 10-minute pairing window | OSDP over RS-485, 9,600 baud, MFG and MFGREP fragments |
+| SPAKE2+ suite | P256-SHA256-HKDF-SHA256-HMAC-SHA256 (RFC 9383) | The same |
+| Roles | ACU is the prover, the reader is the verifier | The same (controller prover, reader verifier) |
+| Reader stores | w0, L, salt, iteration count | w0 and L |
+| Setup code | 8 characters, about 40 bits; PBKDF2-HMAC-SHA256, at least 100,000 iterations, 80 bytes out | Not fixed; the sketch asks for a long random code (20 or more characters or a QR code) because a stolen reader allows an offline search |
+| Identities | `HPSP-controller` and the reader's 16-byte UUID | The controller's name and the reader's `osdp_ID` |
+| SPAKE2+ context | `HPSP-1 commissioning` | `OSDP-PAIR v0 hybrid` (or `plain`) |
+| Message order | Reader sends parameters, ACU sends shareP, reader sends shareV and confirmV, ACU sends confirmP | Controller sends shareP and the ML-KEM key, reader sends shareV and the ciphertext, controller sends confirmP, reader sends confirmV only after confirmP verifies |
+| Where ML-KEM-768 sits | In the TLS 1.3 handshake that follows, as the hybrid group `SecP256r1MLKEM768` | Inside the pairing messages, mixed into the key schedule |
+| What the pairing produces | A 32-byte pre-shared key for TLS 1.3 (`psk_dhe_ke`, AES-128-GCM) | K_shared, which keys the AES-256-CCM channel in section 7 |
+| Key schedule | The standard TLS 1.3 one | This document's own, with no outside review |
+| ML-KEM bytes | 1,249 B client key share and 1,153 B server key share (each a P-256 point plus ML-KEM) | 1,184 B key in message 1, 1,088 B ciphertext in message 2 |
+| Guess limit | Five failed tries, then a 5-minute lockout that doubles up to one hour; survives power cycles | A count written to flash before any math, with the lockout rule still to be chosen |
+| Physical step | Button press opens the window; a reader in service ignores the button | A physical action is suggested after the lockout, not required |
+| Proof the reader is genuine | Factory certificate checked inside the TLS (attestation) | None |
+
+What the differences mean:
+
+- **Which secret the ML-KEM half protects.** In HPSP the ML-KEM half protects what runs inside the TLS (attestation, enrollment, the new site certificate). The SPAKE2+ confirmation tags are keyed from SPAKE2+ alone, so a future quantum attacker with a recording could test code guesses against them. HPSP's answer is that a recovered code is of little use, because a reader in service ignores its button. In this sketch the ML-KEM secret also goes into the confirmation keys, so a recording gives no test value for code guesses, even to a quantum attacker. Neither design helps against an attacker who already has a quantum computer during the pairing (section 9).
+- **What this sketch lacks.** There is no attestation, so a rogue controller that knows the code could pair a reader, and the sketch does not yet require a button press the way HPSP does. HPSP's lockout rule and window are worked out where this sketch's are open design choices.
+- **What HPSP does not have to solve.** It runs on Ethernet with a TLS stack, so it has no 200 ms reply deadline and no 9,600-baud link time. This sketch carries the same ML-KEM bytes over RS-485, which is why pairing takes about 3.2 s of link time and the reader must keep answering polls while it computes.
+- **Reader cost.** The SPAKE2+ math is the same in both designs, about 95 M cycles on a Cortex-M0 instruction set. In this sketch the reader only encapsulates, which costs about 2 M cycles more. I have not worked out HPSP's ML-KEM cost on the reader for the commissioning TLS, where the reader is the TLS server.
