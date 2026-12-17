@@ -1,5 +1,6 @@
-deps/
+deps
 build/
+__pycache__/
 host/.venv-pair/
 host/pair_results.json
 host/pair_run_log.txt
