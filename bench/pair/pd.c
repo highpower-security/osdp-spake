@@ -16,8 +16,8 @@
  *   0x07 SETCLK    core clock in MHz lo hi (250, 120, 64, 32, 16, 8 or 4) | instruction cache on (0/1); the serial
  *                  port keeps its baud rate (its clock is the 64 MHz HSI, not the core clock). ACK, or NAK if refused.
  * Reader -> controller (in osdp_MFGREP, one fragment per osdp_POLL; ACK when nothing is queued):
- *   0x82 MSG2      shareV (65) | confirmV (32) [| ML-KEM-768 ciphertext (1088)]
- *   0x84 MSG4      status (1 = paired, 0 = confirmation failed)
+ *   0x82 MSG2      shareV (65) [| ML-KEM-768 ciphertext (1088)]
+ *   0x84 MSG4      confirmV (32), sent only after confirmP verified; one zero byte if the reader refused confirmP
  *   0x85 BLOB, 0x86 REPORT (text)
  * The reader answers the last fragment of MSG1 only after computing MSG2, so that reply comes late by
  * the computation time; a product would answer osdp_BUSY meanwhile. A repeated sequence number gets the

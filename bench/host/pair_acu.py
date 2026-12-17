@@ -81,7 +81,7 @@ class Link:
         raise TimeoutError(f"message 0x{mtype:02x} not received")
 
 def wrong_code_test(link, hybrid):
-    """A controller with the wrong setup code must not get a key: the reader's confirmV does not check out."""
+    """A controller with the wrong setup code must not get a key: the reader refuses its confirmP and withholds confirmV."""
     w0, w1 = s.derive_w(b"20261216", ID_P, ID_V)
     link.send_message(0x01, bytes([0, hybrid]) + struct.pack("<H", link.max_packet))
     r = pair_once(link, hybrid, w0, w1)        # the controller's confirmP is wrong, so the reader must refuse: one zero byte, no confirmV

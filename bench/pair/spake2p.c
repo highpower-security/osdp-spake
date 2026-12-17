@@ -147,24 +147,25 @@ static void lp_point(mbedtls_sha256_context *c, const uint8_t raw[64])
 int spake2p_verifier_respond(const pair_ec *ec, const spake2p_record *rec, const uint8_t shareP[SPAKE2P_PT],
                              const uint8_t *ek, const uint8_t *y_fixed, spake2p_result *out, spake2p_timing *t)
 {
-  uint8_t y[32], negw0[32], Y[64], T[64], Z[64], V[64], k_main[32], keys[96], ss[32];
+  uint8_t y[32], negw0[32], Y[64], T[64], Z[64], V[64], k_main[32], keys[96], ss[32], prk[32], ikm[64];
+  int rc = 0;
   uint32_t c0 = pair_cycles(), c;
   memset(t, 0, sizeof *t);
-  if (shareP[0] != 0x04 || !ec->on_curve(shareP + 1)) return -1;
+  if (shareP[0] != 0x04 || !ec->on_curve(shareP + 1)) { rc = -1; goto done; }
   c = pair_cycles(); t->check_x = c - c0;
 
-  if (y_fixed) memcpy(y, y_fixed, 32); else if (random_scalar(y)) return -2;
-  if (!scalar_ok(rec->w0)) return -3;
+  if (y_fixed) memcpy(y, y_fixed, 32); else if (random_scalar(y)) { rc = -2; goto done; }
+  if (!scalar_ok(rec->w0)) { rc = -3; goto done; }
   uint32_t s = pair_cycles();
-  if (ec->muladd(Y, y, PAIR_P256_G, rec->w0, SP_N)) return -4;                 /* Y = y*G + w0*N */
+  if (ec->muladd(Y, y, PAIR_P256_G, rec->w0, SP_N)) { rc = -4; goto done; }                 /* Y = y*G + w0*N */
   c = pair_cycles(); t->share_y = c - s; s = c;
   static const uint8_t one[32] = { [31] = 1 };
   neg_scalar(negw0, rec->w0);
-  if (ec->muladd(T, one, shareP + 1, negw0, SP_M)) return -5;                  /* T = X - w0*M */
+  if (ec->muladd(T, one, shareP + 1, negw0, SP_M)) { rc = -5; goto done; }                  /* T = X - w0*M */
   c = pair_cycles(); t->t_point = c - s; s = c;
-  if (ec->mul(Z, y, T)) return -6;                                             /* Z = y*T */
+  if (ec->mul(Z, y, T)) { rc = -6; goto done; }                                             /* Z = y*T */
   c = pair_cycles(); t->z_point = c - s; s = c;
-  if (ec->mul(V, y, rec->L)) return -7;                                        /* V = y*L */
+  if (ec->mul(V, y, rec->L)) { rc = -7; goto done; }                                        /* V = y*L */
   c = pair_cycles(); t->v_point = c - s; s = c;
 
   mbedtls_sha256_context h; mbedtls_sha256_init(&h); mbedtls_sha256_starts(&h, 0);
@@ -176,28 +177,30 @@ int spake2p_verifier_respond(const pair_ec *ec, const spake2p_record *rec, const
 
   out->shareV[0] = 0x04; memcpy(out->shareV + 1, Y, 64);
   if (ek) {
-    if (pair_mlkem768_enc(out->kem_ct, ss, ek)) return -8;
+    if (pair_mlkem768_enc(out->kem_ct, ss, ek)) { rc = -8; goto done; }
     c = pair_cycles(); t->kem_encaps = c - s; s = c;
-    uint8_t prk[32], ikm[64], info[sizeof HYBRID_LABEL - 1 + 32], th[32];
+    uint8_t info[sizeof HYBRID_LABEL - 1 + 32], th[32];
     mbedtls_sha256_context x; mbedtls_sha256_init(&x); mbedtls_sha256_starts(&x, 0);
     mbedtls_sha256_update(&x, ek, MLKEM768_EK); mbedtls_sha256_update(&x, out->kem_ct, MLKEM768_CT);
     mbedtls_sha256_finish(&x, th); mbedtls_sha256_free(&x);
     memcpy(info, HYBRID_LABEL, sizeof HYBRID_LABEL - 1); memcpy(info + sizeof HYBRID_LABEL - 1, th, 32);
     memcpy(ikm, k_main, 32); memcpy(ikm + 32, ss, 32);
     pair_hmac_sha256((const uint8_t *)HYBRID_SALT, sizeof HYBRID_SALT - 1, ikm, 64, prk);   /* HKDF-Extract(salt = label, ikm = K_main || ss) */
-    if (hkdf_expand(prk, info, sizeof info, keys, 96)) return -9;
+    if (hkdf_expand(prk, info, sizeof info, keys, 96)) { rc = -9; goto done; }
     zeroize(prk, sizeof prk); zeroize(ikm, sizeof ikm); zeroize(ss, sizeof ss);
   } else {
-    if (pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"ConfirmationKeys", 16, keys, 64)) return -9;
-    if (pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"SharedKey", 9, keys + 64, 32)) return -9;
+    if (pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"ConfirmationKeys", 16, keys, 64)) { rc = -9; goto done; }
+    if (pair_hkdf_sha256(NULL, 0, k_main, 32, (const uint8_t *)"SharedKey", 9, keys + 64, 32)) { rc = -9; goto done; }
   }
   pair_hmac_sha256(keys + 32, 32, shareP, SPAKE2P_PT, out->confirmV);           /* confirmV = MAC(K_confirmV, shareP) */
   pair_hmac_sha256(keys, 32, out->shareV, SPAKE2P_PT, out->expect_confirmP);    /* expected MAC(K_confirmP, shareV) */
   memcpy(out->k_shared, keys + 64, 32);
   c = pair_cycles(); t->keys = c - s; t->total = c - c0;
+done:
   zeroize(y, sizeof y); zeroize(keys, sizeof keys); zeroize(k_main, sizeof k_main);
   zeroize(Z, sizeof Z); zeroize(V, sizeof V); zeroize(negw0, sizeof negw0);
-  return 0;
+  zeroize(prk, sizeof prk); zeroize(ikm, sizeof ikm); zeroize(ss, sizeof ss);   /* every exit passes here */
+  return rc;
 }
 
 int spake2p_check_confirmP(const spake2p_result *r, const uint8_t confirmP[32])

@@ -1,9 +1,9 @@
 component                                      flash B  static RAM B
 Mbed TLS (bignum, P-256, SHA-256)               20,396             0
 ML-KEM-768 (mlkem-native)                       11,788             8
-SPAKE2+, reader protocol (this repo)             4,105         1,349
+SPAKE2+, reader protocol (this repo)             4,269         1,349
 C library (newlib-nano)                          1,716            92
 libgcc (software multiply/divide)                1,268             0
 emulator test harness (not part of the reader)     1,162         5,993
-total                                           40,435         7,442
+total                                           40,599         7,442
 (not counted: 8,192 B in a section named .result: the board firmware's unused result log, or the emulator's shared input/output area)
