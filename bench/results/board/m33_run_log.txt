@@ -1,0 +1,149 @@
+WARNING: You are using pip version 21.2.4; however, version 26.0.1 is available.
+You should consider upgrading via the '/Users/dan/Downloads/m33-bench/.venv-pair/bin/python3 -m pip install --upgrade pip' command.
+--- flashing pair.bin ---
+[39;49m[0m[00;32mDownload verified successfully
+Serial port: /dev/cu.usbmodem21103
+Reader: STM32H573 Cortex-M33  build=m33  RFC 9383 self-test sw=0 hw=0 (0 = pass)
+250 MHz icache 1, software P-256, hybrid, 7 other readers
+  run 1: ok=True wall 6.16 s (MSG1 2.72, reader busy 0.68, MSG2 2.24, MSG3+4 0.52) reader compute 0.24 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+  run 2: ok=True wall 6.12 s (MSG1 2.69, reader busy 0.65, MSG2 2.25, MSG3+4 0.52) reader compute 0.24 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+  run 3: ok=True wall 6.16 s (MSG1 2.72, reader busy 0.66, MSG2 2.25, MSG3+4 0.53) reader compute 0.24 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+250 MHz icache 1, software P-256, hybrid, no other readers
+  run 1: ok=True wall 3.28 s (MSG1 1.48, reader busy 0.47, MSG2 1.17, MSG3+4 0.16) reader compute 0.24 s, longest packet 200 B, polls 18+0 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.27 s (MSG1 1.48, reader busy 0.47, MSG2 1.17, MSG3+4 0.15) reader compute 0.24 s, longest packet 200 B, polls 18+0 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+250 MHz icache 1, software P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.34 s (MSG1 0.27, reader busy 0.57, MSG2 0.00, MSG3+4 0.50) reader compute 0.24 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+  run 2: ok=True wall 1.34 s (MSG1 0.27, reader busy 0.57, MSG2 0.00, MSG3+4 0.50) reader compute 0.24 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+  run 3: ok=True wall 1.36 s (MSG1 0.27, reader busy 0.57, MSG2 0.00, MSG3+4 0.52) reader compute 0.24 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+250 MHz icache 1, PKA P-256, hybrid, 7 other readers
+  run 1: ok=True wall 5.90 s (MSG1 2.73, reader busy 0.39, MSG2 2.25, MSG3+4 0.54) reader compute 0.05 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.40 s
+  run 2: ok=True wall 5.89 s (MSG1 2.72, reader busy 0.40, MSG2 2.24, MSG3+4 0.53) reader compute 0.05 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.41 s
+  run 3: ok=True wall 5.89 s (MSG1 2.76, reader busy 0.40, MSG2 2.22, MSG3+4 0.52) reader compute 0.05 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.41 s
+250 MHz icache 1, PKA P-256, hybrid, no other readers
+  run 1: ok=True wall 3.10 s (MSG1 1.48, reader busy 0.29, MSG2 1.17, MSG3+4 0.16) reader compute 0.05 s, longest packet 200 B, polls 17+0 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.11 s (MSG1 1.48, reader busy 0.29, MSG2 1.17, MSG3+4 0.16) reader compute 0.05 s, longest packet 200 B, polls 17+0 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+250 MHz icache 1, PKA P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.07 s (MSG1 0.27, reader busy 0.28, MSG2 0.00, MSG3+4 0.52) reader compute 0.05 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+  run 2: ok=True wall 1.05 s (MSG1 0.28, reader busy 0.27, MSG2 0.00, MSG3+4 0.50) reader compute 0.05 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+  run 3: ok=True wall 1.07 s (MSG1 0.27, reader busy 0.28, MSG2 0.00, MSG3+4 0.52) reader compute 0.05 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+250 MHz icache 0, software P-256, hybrid, 7 other readers
+  run 1: ok=True wall 6.28 s (MSG1 2.72, reader busy 0.75, MSG2 2.27, MSG3+4 0.54) reader compute 0.49 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+  run 2: ok=True wall 6.25 s (MSG1 2.74, reader busy 0.72, MSG2 2.26, MSG3+4 0.52) reader compute 0.49 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+  run 3: ok=True wall 6.26 s (MSG1 2.77, reader busy 0.73, MSG2 2.23, MSG3+4 0.54) reader compute 0.49 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+250 MHz icache 0, software P-256, hybrid, no other readers
+  run 1: ok=True wall 3.60 s (MSG1 1.48, reader busy 0.79, MSG2 1.17, MSG3+4 0.16) reader compute 0.49 s, longest packet 200 B, polls 20+0 others, retries 0, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.60 s (MSG1 1.48, reader busy 0.79, MSG2 1.17, MSG3+4 0.16) reader compute 0.49 s, longest packet 200 B, polls 20+0 others, retries 0, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+250 MHz icache 0, software P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.40 s (MSG1 0.27, reader busy 0.60, MSG2 0.00, MSG3+4 0.53) reader compute 0.48 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+  run 2: ok=True wall 1.38 s (MSG1 0.27, reader busy 0.59, MSG2 0.00, MSG3+4 0.52) reader compute 0.48 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+  run 3: ok=True wall 1.39 s (MSG1 0.27, reader busy 0.60, MSG2 0.00, MSG3+4 0.52) reader compute 0.48 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+250 MHz icache 0, PKA P-256, hybrid, 7 other readers
+  run 1: ok=True wall 5.91 s (MSG1 2.74, reader busy 0.39, MSG2 2.25, MSG3+4 0.53) reader compute 0.06 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.41 s
+  run 2: ok=True wall 5.89 s (MSG1 2.73, reader busy 0.40, MSG2 2.24, MSG3+4 0.51) reader compute 0.06 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.40 s
+  run 3: ok=True wall 5.92 s (MSG1 2.75, reader busy 0.40, MSG2 2.24, MSG3+4 0.53) reader compute 0.06 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.41 s
+250 MHz icache 0, PKA P-256, hybrid, no other readers
+  run 1: ok=True wall 3.10 s (MSG1 1.48, reader busy 0.29, MSG2 1.17, MSG3+4 0.16) reader compute 0.06 s, longest packet 200 B, polls 17+0 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.10 s (MSG1 1.48, reader busy 0.29, MSG2 1.17, MSG3+4 0.16) reader compute 0.06 s, longest packet 200 B, polls 17+0 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+250 MHz icache 0, PKA P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.06 s (MSG1 0.27, reader busy 0.27, MSG2 0.00, MSG3+4 0.52) reader compute 0.05 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+  run 2: ok=True wall 1.05 s (MSG1 0.27, reader busy 0.26, MSG2 0.00, MSG3+4 0.51) reader compute 0.05 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+  run 3: ok=True wall 1.05 s (MSG1 0.27, reader busy 0.26, MSG2 0.00, MSG3+4 0.51) reader compute 0.05 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.27 s
+120 MHz icache 0, software P-256, hybrid, 7 other readers
+  run 1: ok=True wall 6.57 s (MSG1 2.74, reader busy 1.07, MSG2 2.24, MSG3+4 0.52) reader compute 0.79 s, longest packet 200 B, polls 18+126 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+  run 2: ok=True wall 6.57 s (MSG1 2.74, reader busy 1.08, MSG2 2.24, MSG3+4 0.51) reader compute 0.79 s, longest packet 200 B, polls 18+126 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+  run 3: ok=True wall 6.59 s (MSG1 2.74, reader busy 1.07, MSG2 2.25, MSG3+4 0.53) reader compute 0.79 s, longest packet 200 B, polls 18+126 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+120 MHz icache 0, software P-256, hybrid, no other readers
+  run 1: ok=True wall 3.89 s (MSG1 1.48, reader busy 1.08, MSG2 1.17, MSG3+4 0.16) reader compute 0.79 s, longest packet 200 B, polls 20+0 others, retries 0, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.89 s (MSG1 1.48, reader busy 1.08, MSG2 1.17, MSG3+4 0.16) reader compute 0.79 s, longest packet 200 B, polls 20+0 others, retries 0, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+120 MHz icache 0, software P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.74 s (MSG1 0.27, reader busy 0.94, MSG2 0.00, MSG3+4 0.52) reader compute 0.78 s, longest packet 81 B, polls 6+42 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.36 s
+  run 2: ok=True wall 1.73 s (MSG1 0.27, reader busy 0.95, MSG2 0.00, MSG3+4 0.51) reader compute 0.77 s, longest packet 81 B, polls 6+42 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.37 s
+  run 3: ok=True wall 1.73 s (MSG1 0.28, reader busy 0.95, MSG2 0.00, MSG3+4 0.51) reader compute 0.77 s, longest packet 81 B, polls 6+42 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.37 s
+120 MHz icache 0, PKA P-256, hybrid, 7 other readers
+  run 1: ok=True wall 5.87 s (MSG1 2.71, reader busy 0.40, MSG2 2.24, MSG3+4 0.53) reader compute 0.11 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.40 s
+  run 2: ok=True wall 5.96 s (MSG1 2.77, reader busy 0.39, MSG2 2.26, MSG3+4 0.53) reader compute 0.11 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.41 s
+  run 3: ok=True wall 5.89 s (MSG1 2.73, reader busy 0.39, MSG2 2.26, MSG3+4 0.51) reader compute 0.11 s, longest packet 200 B, polls 16+112 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.41 s
+120 MHz icache 0, PKA P-256, hybrid, no other readers
+  run 1: ok=True wall 3.20 s (MSG1 1.48, reader busy 0.38, MSG2 1.17, MSG3+4 0.16) reader compute 0.11 s, longest packet 200 B, polls 18+0 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.20 s (MSG1 1.48, reader busy 0.38, MSG2 1.17, MSG3+4 0.16) reader compute 0.11 s, longest packet 200 B, polls 18+0 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+120 MHz icache 0, PKA P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.06 s (MSG1 0.27, reader busy 0.27, MSG2 0.00, MSG3+4 0.52) reader compute 0.10 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+  run 2: ok=True wall 1.07 s (MSG1 0.28, reader busy 0.27, MSG2 0.00, MSG3+4 0.51) reader compute 0.10 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+  run 3: ok=True wall 1.06 s (MSG1 0.27, reader busy 0.28, MSG2 0.00, MSG3+4 0.51) reader compute 0.10 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+64 MHz icache 0, software P-256, hybrid, 7 other readers
+  run 1: ok=True wall 7.05 s (MSG1 2.74, reader busy 1.53, MSG2 2.26, MSG3+4 0.53) reader compute 1.07 s, longest packet 200 B, polls 19+133 others, retries 0, BUSY 4, rx_lost 0, crc_errors 0, longest gap for another reader 0.48 s
+  run 2: ok=True wall 7.01 s (MSG1 2.75, reader busy 1.50, MSG2 2.25, MSG3+4 0.51) reader compute 1.06 s, longest packet 200 B, polls 19+133 others, retries 0, BUSY 4, rx_lost 0, crc_errors 0, longest gap for another reader 0.47 s
+  run 3: ok=True wall 7.01 s (MSG1 2.74, reader busy 1.52, MSG2 2.23, MSG3+4 0.52) reader compute 1.06 s, longest packet 200 B, polls 19+133 others, retries 0, BUSY 4, rx_lost 0, crc_errors 0, longest gap for another reader 0.48 s
+64 MHz icache 0, software P-256, hybrid, no other readers
+  run 1: ok=True wall 4.17 s (MSG1 1.48, reader busy 1.36, MSG2 1.17, MSG3+4 0.16) reader compute 1.07 s, longest packet 200 B, polls 21+0 others, retries 1, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 4.17 s (MSG1 1.48, reader busy 1.36, MSG2 1.17, MSG3+4 0.16) reader compute 1.07 s, longest packet 200 B, polls 21+0 others, retries 1, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+64 MHz icache 0, software P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 2.18 s (MSG1 0.28, reader busy 1.38, MSG2 0.00, MSG3+4 0.52) reader compute 1.04 s, longest packet 81 B, polls 7+49 others, retries 0, BUSY 4, rx_lost 0, crc_errors 0, longest gap for another reader 0.47 s
+  run 2: ok=True wall 2.18 s (MSG1 0.27, reader busy 1.39, MSG2 0.00, MSG3+4 0.51) reader compute 1.04 s, longest packet 81 B, polls 7+49 others, retries 0, BUSY 4, rx_lost 0, crc_errors 0, longest gap for another reader 0.48 s
+  run 3: ok=True wall 1.96 s (MSG1 0.27, reader busy 1.16, MSG2 0.00, MSG3+4 0.53) reader compute 1.04 s, longest packet 81 B, polls 6+42 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.49 s
+64 MHz icache 0, PKA P-256, hybrid, 7 other readers
+  run 1: ok=True wall 6.18 s (MSG1 2.74, reader busy 0.65, MSG2 2.26, MSG3+4 0.52) reader compute 0.20 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+  run 2: ok=True wall 6.18 s (MSG1 2.76, reader busy 0.65, MSG2 2.24, MSG3+4 0.52) reader compute 0.20 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+  run 3: ok=True wall 6.16 s (MSG1 2.74, reader busy 0.66, MSG2 2.24, MSG3+4 0.52) reader compute 0.20 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+64 MHz icache 0, PKA P-256, hybrid, no other readers
+  run 1: ok=True wall 3.31 s (MSG1 1.48, reader busy 0.50, MSG2 1.17, MSG3+4 0.16) reader compute 0.20 s, longest packet 200 B, polls 19+0 others, retries 0, BUSY 4, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.31 s (MSG1 1.48, reader busy 0.50, MSG2 1.17, MSG3+4 0.16) reader compute 0.20 s, longest packet 200 B, polls 19+0 others, retries 0, BUSY 4, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+64 MHz icache 0, PKA P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.05 s (MSG1 0.27, reader busy 0.27, MSG2 0.00, MSG3+4 0.51) reader compute 0.18 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+  run 2: ok=True wall 1.07 s (MSG1 0.27, reader busy 0.28, MSG2 0.00, MSG3+4 0.52) reader compute 0.18 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.29 s
+  run 3: ok=True wall 1.07 s (MSG1 0.28, reader busy 0.27, MSG2 0.00, MSG3+4 0.52) reader compute 0.18 s, longest packet 81 B, polls 4+28 others, retries 0, BUSY 1, rx_lost 0, crc_errors 0, longest gap for another reader 0.28 s
+32 MHz icache 0, software P-256, hybrid, 7 other readers
+  run 1: ok=True wall 8.00 s (MSG1 2.77, reader busy 2.45, MSG2 2.26, MSG3+4 0.53) reader compute 1.83 s, longest packet 200 B, polls 21+147 others, retries 4, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+  run 2: ok=True wall 7.93 s (MSG1 2.74, reader busy 2.43, MSG2 2.23, MSG3+4 0.53) reader compute 1.83 s, longest packet 200 B, polls 21+147 others, retries 4, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+  run 3: ok=True wall 7.98 s (MSG1 2.75, reader busy 2.47, MSG2 2.23, MSG3+4 0.52) reader compute 1.83 s, longest packet 200 B, polls 21+147 others, retries 4, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+32 MHz icache 0, software P-256, hybrid, no other readers
+  run 1: ok=True wall 4.94 s (MSG1 1.49, reader busy 2.12, MSG2 1.17, MSG3+4 0.16) reader compute 1.83 s, longest packet 200 B, polls 25+0 others, retries 5, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 4.94 s (MSG1 1.49, reader busy 2.13, MSG2 1.17, MSG3+4 0.16) reader compute 1.83 s, longest packet 200 B, polls 25+0 others, retries 5, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+32 MHz icache 0, software P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 3.12 s (MSG1 0.27, reader busy 2.33, MSG2 0.00, MSG3+4 0.51) reader compute 1.79 s, longest packet 81 B, polls 9+63 others, retries 4, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+  run 2: ok=True wall 3.12 s (MSG1 0.27, reader busy 2.34, MSG2 0.00, MSG3+4 0.51) reader compute 1.79 s, longest packet 81 B, polls 9+63 others, retries 4, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+  run 3: ok=True wall 3.08 s (MSG1 0.27, reader busy 2.31, MSG2 0.00, MSG3+4 0.51) reader compute 1.79 s, longest packet 81 B, polls 9+63 others, retries 4, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+32 MHz icache 0, PKA P-256, hybrid, 7 other readers
+  run 1: ok=True wall 6.25 s (MSG1 2.76, reader busy 0.70, MSG2 2.26, MSG3+4 0.53) reader compute 0.40 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+  run 2: ok=True wall 6.22 s (MSG1 2.73, reader busy 0.72, MSG2 2.25, MSG3+4 0.52) reader compute 0.40 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+  run 3: ok=True wall 6.23 s (MSG1 2.75, reader busy 0.71, MSG2 2.25, MSG3+4 0.52) reader compute 0.40 s, longest packet 200 B, polls 17+119 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+32 MHz icache 0, PKA P-256, hybrid, no other readers
+  run 1: ok=True wall 3.48 s (MSG1 1.49, reader busy 0.66, MSG2 1.17, MSG3+4 0.16) reader compute 0.40 s, longest packet 200 B, polls 20+0 others, retries 0, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.47 s (MSG1 1.49, reader busy 0.66, MSG2 1.17, MSG3+4 0.16) reader compute 0.40 s, longest packet 200 B, polls 20+0 others, retries 0, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+32 MHz icache 0, PKA P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.37 s (MSG1 0.27, reader busy 0.59, MSG2 0.00, MSG3+4 0.51) reader compute 0.36 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+  run 2: ok=True wall 1.39 s (MSG1 0.27, reader busy 0.59, MSG2 0.00, MSG3+4 0.52) reader compute 0.36 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+  run 3: ok=True wall 1.37 s (MSG1 0.27, reader busy 0.59, MSG2 0.00, MSG3+4 0.51) reader compute 0.35 s, longest packet 81 B, polls 5+35 others, retries 0, BUSY 2, rx_lost 0, crc_errors 0, longest gap for another reader 0.33 s
+16 MHz icache 0, software P-256, hybrid, 7 other readers
+  run 1: ok=True wall 9.61 s (MSG1 2.74, reader busy 4.10, MSG2 2.25, MSG3+4 0.52) reader compute 3.68 s, longest packet 200 B, polls 25+175 others, retries 5, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.52 s
+  run 2: ok=True wall 9.61 s (MSG1 2.73, reader busy 4.11, MSG2 2.25, MSG3+4 0.52) reader compute 3.67 s, longest packet 200 B, polls 25+175 others, retries 5, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.51 s
+  run 3: ok=True wall 9.65 s (MSG1 2.76, reader busy 4.10, MSG2 2.26, MSG3+4 0.53) reader compute 3.67 s, longest packet 200 B, polls 25+175 others, retries 5, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.51 s
+16 MHz icache 0, software P-256, hybrid, no other readers
+  run 1: ok=True wall 6.90 s (MSG1 1.49, reader busy 4.07, MSG2 1.17, MSG3+4 0.16) reader compute 3.67 s, longest packet 200 B, polls 32+0 others, retries 11, BUSY 6, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 6.89 s (MSG1 1.49, reader busy 4.07, MSG2 1.17, MSG3+4 0.16) reader compute 3.67 s, longest packet 200 B, polls 32+0 others, retries 11, BUSY 6, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+16 MHz icache 0, software P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 4.77 s (MSG1 0.27, reader busy 3.98, MSG2 0.00, MSG3+4 0.52) reader compute 3.59 s, longest packet 81 B, polls 13+91 others, retries 5, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.51 s
+  run 2: ok=True wall 4.78 s (MSG1 0.27, reader busy 3.98, MSG2 0.00, MSG3+4 0.53) reader compute 3.57 s, longest packet 81 B, polls 13+91 others, retries 5, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.51 s
+  run 3: ok=True wall 4.77 s (MSG1 0.28, reader busy 3.98, MSG2 0.00, MSG3+4 0.52) reader compute 3.58 s, longest packet 81 B, polls 13+91 others, retries 5, BUSY 5, rx_lost 0, crc_errors 0, longest gap for another reader 0.52 s
+16 MHz icache 0, PKA P-256, hybrid, 7 other readers
+  run 1: ok=True wall 6.71 s (MSG1 2.73, reader busy 1.18, MSG2 2.27, MSG3+4 0.53) reader compute 0.79 s, longest packet 200 B, polls 18+126 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+  run 2: ok=True wall 6.70 s (MSG1 2.75, reader busy 1.16, MSG2 2.26, MSG3+4 0.53) reader compute 0.80 s, longest packet 200 B, polls 18+126 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.45 s
+  run 3: ok=True wall 6.72 s (MSG1 2.75, reader busy 1.19, MSG2 2.26, MSG3+4 0.51) reader compute 0.80 s, longest packet 200 B, polls 18+126 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.46 s
+16 MHz icache 0, PKA P-256, hybrid, no other readers
+  run 1: ok=True wall 3.93 s (MSG1 1.49, reader busy 1.10, MSG2 1.17, MSG3+4 0.17) reader compute 0.79 s, longest packet 200 B, polls 21+0 others, retries 0, BUSY 6, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+  run 2: ok=True wall 3.92 s (MSG1 1.49, reader busy 1.10, MSG2 1.17, MSG3+4 0.16) reader compute 0.80 s, longest packet 200 B, polls 21+0 others, retries 0, BUSY 6, rx_lost 0, crc_errors 0, longest gap for another reader 0.00 s
+16 MHz icache 0, PKA P-256, SPAKE2+ alone, 7 other readers
+  run 1: ok=True wall 1.85 s (MSG1 0.28, reader busy 1.05, MSG2 0.00, MSG3+4 0.52) reader compute 0.71 s, longest packet 81 B, polls 6+42 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.40 s
+  run 2: ok=True wall 1.84 s (MSG1 0.28, reader busy 1.04, MSG2 0.00, MSG3+4 0.52) reader compute 0.71 s, longest packet 81 B, polls 6+42 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.40 s
+  run 3: ok=True wall 1.84 s (MSG1 0.28, reader busy 1.04, MSG2 0.00, MSG3+4 0.52) reader compute 0.71 s, longest packet 81 B, polls 6+42 others, retries 0, BUSY 3, rx_lost 0, crc_errors 0, longest gap for another reader 0.40 s
+saved m33_board.json - all pairings ok
+Traceback (most recent call last):
+  File "/Users/dan/Downloads/m33-bench/make_report_m33.py", line 11, in <module>
+    from reportlab.lib import colors
+  File "/Users/dan/Downloads/m33-bench/.venv-pair/lib/python3.9/site-packages/reportlab/__init__.py", line 12, in <module>
+    raise ImportError("""reportlab requires %s.%s+; other versions are unsupported.
+ImportError: reportlab requires 3.10+; other versions are unsupported.
+If you want to try with other python versions edit line 10 of reportlab/__init__
+to remove this error.
+
+Done (benchmark exit code 0). Press any key to close.

@@ -10,6 +10,7 @@ side is `host/pair_acu.py` (pure Python). Results and what they mean: `../docs/M
 | `pair/m0emu/` | The same crypto built for ARMv6-M (Cortex-M0) and run in a Cortex-M0 emulator with M0 instruction timing; checks the hybrid key against the Python controller |
 | `host/` | `pair_acu.py` (controller, full run), `pair_sweep.py` (clock sweep), `split_sweep.py` (packet sizes, other readers, line errors), `run_pair.command`, `run_sweep.command`, `run_split.command` (macOS, flash and run), `spake2plus.py` |
 | `host/` (M0+ report) | `m0plus_bench.py` and `run_m0plus.command` (board run: 200-byte packets, 7 other readers, 32 and 16 MHz), `m0plus_model.py` (same protocol with the reader's compute time set from emulator cycles), `make_report.py` (PDF; needs reportlab and matplotlib, Python 3.10+) |
+| `host/` (M33 report) | `m33_bench.py`, `run_m33.command` (9,600 baud) and `run_m33_38400.command` (38,400 baud) run the M33 build with software P-256 and the PKA at six clock settings; `make_report_m33.py` (PDF). Build the 38,400-baud image with `make -C pair BAUD=38400` (output `build/pair_38400/`; copy `st/` from `build/pair/` first, or run `tools/prepare.py pair_38400`). Data: `results/board/m33_board.json`, `m33_board_38400.json` |
 | `tools/` | `check_armv6m.py` (disassembles the M0 image and fails on any instruction outside ARMv6-M), `fetch_deps.sh` (Mbed TLS 3.6.2, mlkem-native 2.0.0, ST HAL; none committed), `prepare.py`, `size_report.py` |
 | `results/` | Emulated Cortex-M0 results (JSON) and flash/RAM tables |
 

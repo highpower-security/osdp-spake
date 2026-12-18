@@ -8,6 +8,7 @@
 # build it. The H573's M33 core runs that code natively, so its cycle counts approximate an M0's. The HAL,
 # clock, serial port and RNG stay Cortex-M33 code. Output: build/pair_m0/pair.bin.   make -C pair M0=1
 #   OPT=-Os  builds for size instead of speed (default -O2).
+BAUD ?= 9600
 ROOT  := $(abspath ..)
 CUBE  := $(ROOT)/deps/STM32CubeH5
 MBED  := $(ROOT)/deps/mbedtls
@@ -16,7 +17,7 @@ OPT   ?= -O2
 ifeq ($(M0),1)
 B     := $(ROOT)/build/pair_m0
 else
-B     := $(ROOT)/build/pair
+B     := $(ROOT)/build/pair$(if $(filter-out 9600,$(BAUD)),_$(BAUD))
 endif
 HAL   := $(CUBE)/Drivers/STM32H5xx_HAL_Driver
 CMSIS := $(CUBE)/Drivers/CMSIS
@@ -30,7 +31,8 @@ ARCH      := -mcpu=cortex-m33 -mthumb -mfloat-abi=hard -mfpu=fpv5-sp-d16
 CRYPTOARCH:= $(ARCH)
 LINKARCH  := $(ARCH)
 endif
-CFLAGS = $(ARCHF) $(OPT) -g -Wall -ffunction-sections -fdata-sections -std=gnu11 -MMD -MP \
+
+CFLAGS = -DPAIR_BAUD=$(BAUD) $(ARCHF) $(OPT) -g -Wall -ffunction-sections -fdata-sections -std=gnu11 -MMD -MP \
  -DSTM32H573xx -DUSE_HAL_DRIVER -DHSE_VALUE=25000000 -DMBEDTLS_CONFIG_FILE='"pair_mbedtls_cfg.h"' \
  -I. -I../common -I$(B)/st -I$(HAL)/Inc -I$(CMSIS)/Include -I$(CMSIS)/Device/ST/STM32H5xx/Include -I$(MBED)/include
 ARCHF = $(ARCH)

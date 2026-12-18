@@ -9,7 +9,8 @@ exec > >(tee m0plus_run_log.txt) 2>&1
 CLI=$(find /Applications -name STM32_Programmer_CLI -type f 2>/dev/null | head -1)
 [ -z "$CLI" ] && { echo "STM32_Programmer_CLI not found"; read -n 1 -s -r -p "Press any key."; exit 1; }
 [ -d .venv-pair ] || python3 -m venv .venv-pair
-.venv-pair/bin/pip install -q pyserial kyber-py reportlab matplotlib || { echo "pip install failed"; read -n 1 -s -r -p "Press any key."; exit 1; }
+.venv-pair/bin/pip install -q pyserial kyber-py || { echo "pip install failed"; read -n 1 -s -r -p "Press any key."; exit 1; }
+.venv-pair/bin/pip install -q "reportlab>=4.2.5" matplotlib 2>/dev/null || .venv-pair/bin/pip install -q "reportlab==4.2.5" matplotlib 2>/dev/null || echo "(report libraries not installed; send m0plus_board.json instead of the PDF)"
 img=pair_m0.bin; [ -f "$img" ] || img=../build/pair_m0/pair.bin
 [ -f "$img" ] || { echo "image not found: pair_m0.bin. Build it first: make -C ../pair M0=1"; read -n 1 -s -r -p "Press any key."; exit 1; }
 echo "--- flashing $img ---"
