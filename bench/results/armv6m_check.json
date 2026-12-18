@@ -1,0 +1,25 @@
+{
+ "instructions_checked": 18365,
+ "bytes_checked": 39900,
+ "objects_checked": 42,
+ "board_bytes_not_checked": 23158,
+ "thirty_two_bit_seen": {
+  "bl": 956
+ },
+ "violations": [],
+ "weak_call_patches": [
+  [
+   "0x80002aa",
+   "crtbegin.o"
+  ],
+  [
+   "0x80002cc",
+   "crtbegin.o"
+  ],
+  [
+   "0x8000be6",
+   "libc_nano.a(libc_a-nano-svfprintf.o)"
+  ]
+ ],
+ "pass": true
+}

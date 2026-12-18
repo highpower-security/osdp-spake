@@ -9,6 +9,7 @@ Design notes and C sketches for pairing an OSDP reader (PD) with its controller 
 - `docs/M0-BENCHMARKS.md` is what the reader's side costs on a Cortex-M0, measured in a Cortex-M0 emulator with the real code (cycles, flash, RAM), checked against published figures.
 - `docs/BOARD-RUN.md` is a flowchart of what the benchmark does on the board.
 - `docs/SPLIT-BENCHMARKS.md` is what splitting the messages into packets costs: packet sizes from 64 to 512 bytes, other readers on the bus, and line errors (native runs paced to 9,600 baud).
+- `docs/PAIRING-M0PLUS-REPORT.pdf` is the report for a Cortex-M0+: the pairing at 9,600 baud with packets of at most 200 bytes and 7 other readers on the bus, measured on the STM32H573I-DK (32 and 16 MHz) and projected from the Cortex-M0+ emulator to 16 to 64 MHz.
 - `bench/` is that code: the reader's SPAKE2+ with ML-KEM-768 and OSDP packets at 9,600 baud, firmware for the STM32H573I-DK (Cortex-M33 build and a Cortex-M0 instruction-set build), a native test, the emulator, and the host scripts. See `bench/README.md`.
 
 ## Status

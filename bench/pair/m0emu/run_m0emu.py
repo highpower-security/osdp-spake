@@ -6,7 +6,8 @@ or 32 (the small one). Flash and RAM are taken as zero-wait-state. The emulator 
 proves the code is pure ARMv6-M. It also paints RAM to find the stack and heap peaks, and checks the reader's hybrid key
 against the Python controller (host/spake2plus.py + kyber-py).
 
-  run_m0emu.py ELF BIN [--mul-cycles 1|32] [--json out.json]
+  run_m0emu.py ELF BIN [--mul-cycles 1|32] [--core m0|m0plus] [--json out.json]
+--core m0plus uses the Cortex-M0+ branch timing (taken branch 2, BL 3, BX/BLX 2, POP with PC 3+N); all else is the same as the M0.
 Needs: pip install unicorn capstone kyber-py
 """
 import argparse, json, os, re, struct, subprocess, sys, time
@@ -20,12 +21,14 @@ from kyber_py.ml_kem import ML_KEM_768
 
 ap = argparse.ArgumentParser(); ap.add_argument("elf"); ap.add_argument("bin"); ap.add_argument("--json")
 ap.add_argument("--mul-cycles", type=int, default=1, choices=(1, 32))
+ap.add_argument("--core", default="m0", choices=("m0", "m0plus"), help="branch timing: m0 (taken branch 3, BL 4, BX 3, POP PC 4+N) or m0plus (2, 3, 2, 3+N; ARM DDI 0484 table 3-1)")
 a = ap.parse_args()
 img = open(a.bin, "rb").read()
 sym = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.check_output(["arm-none-eabi-nm", a.elf], text=True).splitlines() if len(l.split()) == 3}
 FLASH, RAM, RAMLEN, RES, DWT = 0x08000000, 0x20000000, 0x30000, 0x20030000, 0xE0001000
 CC = {"eq", "ne", "hs", "cs", "lo", "cc", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le"}
 cs = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)
+BR = {"m0": {"bl": 4, "b": 3, "poppc": 4}, "m0plus": {"bl": 3, "b": 2, "poppc": 3}}[a.core]
 def n_list(ops): return len([x for x in ops[ops.index("{") + 1:ops.index("}")].split(",") if x.strip()])
 
 def run(mode, ek=b""):
@@ -62,10 +65,10 @@ def run(mode, ek=b""):
         base, last, fall = prev; c = base
         if last:
             k = last[0]
-            if k == "bl": c += 4
-            elif k in ("bx", "b"): c += 3
-            elif k == "poppc": c += 4 + last[1]
-            elif k == "bcc": c += 1 if nxt == fall else 3
+            if k == "bl": c += BR["bl"]
+            elif k in ("bx", "b"): c += BR["b"]
+            elif k == "poppc": c += BR["poppc"] + last[1]
+            elif k == "bcc": c += 1 if nxt == fall else BR["b"]
         st["total"] += c
     def on_block(uc, addr, size, ud):
         if st["prev"]: finish(st["prev"], addr)
@@ -91,7 +94,7 @@ def run(mode, ek=b""):
     return st["total"], st["blocks"], time.time() - t0, res, out, mem
 
 ek, dk = ML_KEM_768.keygen()
-print(f"M0 emulation, multiply = {a.mul_cycles} cycle(s), zero-wait-state memory")
+print(f"{'Cortex-M0+' if a.core == 'm0plus' else 'Cortex-M0'} timing, emulation, multiply = {a.mul_cycles} cycle(s), zero-wait-state memory")
 tot1, bl1, t1, r1, out1, mem1 = run(1, ek)
 tot2, bl2, t2, r2, out2, mem2 = run(2)
 _, _, _, _, _, mem3 = run(3, ek)            # ML-KEM encapsulation alone
@@ -123,7 +126,7 @@ print(f"  RAM, reader run: static {mem1['static_ram_bytes']:,} B (.data+.bss), h
 print(f"  RAM, ML-KEM keygen/enc/dec run: stack peak {mem2['stack_peak_bytes']:,} B, heap {mem2['heap_peak_bytes']:,} B")
 print(f"  RAM by part: ML-KEM-768 encapsulation alone: stack {mem3['stack_peak_bytes']:,} B, heap {mem3['heap_peak_bytes']:,} B;"
       f" SPAKE2+ alone (Mbed TLS P-256 + SHA-256): stack {mem4['stack_peak_bytes']:,} B, heap {mem4['heap_peak_bytes']:,} B")
-res_json = {"mul_cycles": a.mul_cycles, "rfc9383_vector_pass": r1[1] == 0, "mlkem_roundtrip_equal": bool(r2[9]), "hybrid_interop_python": interop,
+res_json = {"core": a.core, "mul_cycles": a.mul_cycles, "rfc9383_vector_pass": r1[1] == 0, "mlkem_roundtrip_equal": bool(r2[9]), "hybrid_interop_python": interop,
             "reader_steps_cycles": steps, "reader_selftest_cycles": r1[2],
             "mlkem768_cycles": {"keypair": r2[4], "enc": r2[6], "dec": r2[8]}, "reader_mem": mem1, "mlkem_all_ops_mem": mem2, "mlkem_enc_mem": mem3, "spake2p_mem": mem4}
 if a.json: json.dump(res_json, open(a.json, "w"), indent=1)

@@ -34,6 +34,7 @@ class Link:
         self.others = 0               # simulated other readers on the bus, addresses 2 .. others+1 (--interleave means 1)
         self.pace = 0                 # baud rate to pace writes to (native runs, where the pseudo-terminal has no baud rate); 0 = off
         self.reply_timeout = 1.0      # how long to wait for a reply to start, plus its wire time when pacing
+        self.other_s = None           # time one other reader's poll plus reply takes on the bus; None = 0.03 s (board) or the paced wire time (native)
         self.attempts = 4             # sends of one command before giving up
         self.ber = 0.0                # injected byte error rate, both directions (each byte of a packet is bad with this chance)
         self.rng = random.Random(1)   # fixed seed: runs are repeatable
@@ -41,6 +42,7 @@ class Link:
     def reset_counters(self):
         self.tx = self.rx = self.packets = 0; self.retries = 0; self.stale = 0; self.busy_seen = 0; self.other_polls = 0
         self.corrupt_tx = self.corrupt_rx = 0
+        self.max_tx = self.max_rx = 0         # longest packet sent to the reader and received from it (the pairing commands, not the polls to others)
         self.last_other = {}; self.max_other_gap = 0.0   # time of the last poll to each other reader; longest gap between two
         self.t_reset = time.monotonic()
     def wire_s(self, n): return n * 10 / self.pace if self.pace else 0.0
@@ -61,7 +63,7 @@ class Link:
             now = time.monotonic()
             self.max_other_gap = max(self.max_other_gap, now - self.last_other.get(addr, self.t_reset))
             self.last_other[addr] = now
-            time.sleep(0.03 if not self.pace else self.wire_s(8) + 0.005); self.ser.reset_input_buffer()
+            time.sleep(self.other_s if self.other_s is not None else (0.03 if not self.pace else self.wire_s(8) + 0.005)); self.ser.reset_input_buffer()
     def close_gaps(self):
         """At the end of a pairing: the time since each other reader's last poll counts as a gap too."""
         now = time.monotonic()
@@ -96,13 +98,13 @@ class Link:
         # back. Drop it, so that an old reply with a reused sequence number is never taken for this command's reply.
         if self.ser.in_waiting: self.stale += self.ser.in_waiting; self.ser.reset_input_buffer()
         for attempt in range(self.attempts):
-            self._tx(p); self.tx += len(p); self.packets += 1
+            self._tx(p); self.tx += len(p); self.packets += 1; self.max_tx = max(self.max_tx, len(p))
             end = time.monotonic() + timeout
             while True:
                 r = self._read_packet(max(0.0, end - time.monotonic()))
                 if r is None: break
                 if r[1] == (ADDR | 0x80) and (r[4] & 3) == self.seq:
-                    self.rx += len(r)
+                    self.rx += len(r); self.max_rx = max(self.max_rx, len(r))
                     if r[5] == 0x79: self.busy_seen += 1
                     return r[5], r[6:-2]
                 self.stale += len(r)                                  # a late reply to an earlier command: skip it, keep waiting
@@ -217,7 +219,7 @@ def pair_once(link, hybrid, w0, w1, compute_timeout=40.0):
     link.close_gaps()
     phases = {"msg1_s": t_msg1, "reader_busy_s": t_first2 - t0 - t_msg1, "msg2_s": t1 - t_first2, "msg3_msg4_s": wall - (t1 - t0)}
     return {"phases": phases, "max_other_gap_s": link.max_other_gap, "others": link.n_others(),
-            "corrupt_to_reader": link.corrupt_tx, "corrupt_from_reader": link.corrupt_rx, "max_packet": link.max_packet,"ok": ok, "msg4_bytes": len(msg4), "confirmP_hex": confirmP.hex(), "wall_s": wall, "host_compute_s": host, "msg1_until_ack_s": t_msg1,
+            "max_tx_packet": link.max_tx, "max_rx_packet": link.max_rx, "corrupt_to_reader": link.corrupt_tx, "corrupt_from_reader": link.corrupt_rx, "max_packet": link.max_packet,"ok": ok, "msg4_bytes": len(msg4), "confirmP_hex": confirmP.hex(), "wall_s": wall, "host_compute_s": host, "msg1_until_ack_s": t_msg1,
             "bytes_to_reader": link.tx, "bytes_from_reader": link.rx, "packets": link.packets, "retries": link.retries, "stale_reply_bytes": link.stale,
             "payload_bytes": len(msg1) + len(msg2) + 32 + len(msg4), "k_shared_check": kshared[:4].hex(), "busy_replies": link.busy_seen, "other_polls": link.other_polls}
 

@@ -36,10 +36,10 @@ CFLAGS = $(ARCHF) $(OPT) -g -Wall -ffunction-sections -fdata-sections -std=gnu11
 ARCHF = $(ARCH)
 HALSRC := $(addprefix $(HAL)/Src/stm32h5xx_,hal.c hal_cortex.c hal_flash.c hal_flash_ex.c hal_gpio.c hal_icache.c hal_pka.c hal_pwr.c hal_pwr_ex.c hal_rcc.c hal_rcc_ex.c hal_rng.c hal_rng_ex.c hal_uart.c hal_uart_ex.c hal_dma.c hal_dma_ex.c hal_exti.c)
 MBSRC  := $(addprefix $(MBED)/library/,sha256.c bignum.c bignum_core.c ecp.c ecp_curves.c platform_util.c constant_time.c)
-SRC := main.c pd.c spake2p.c ec_sw.c ec_hw.c glue.c pair_record.c ../common/prime256v1.c ../common/hpsp_rng.c $(B)/st/system_stm32h5xx.c $(HALSRC) $(MBSRC)
+SRC := main.c rxring.c pd.c spake2p.c ec_sw.c ec_hw.c glue.c pair_record.c ../common/prime256v1.c ../common/hpsp_rng.c $(B)/st/system_stm32h5xx.c $(HALSRC) $(MBSRC)
 OBJ := $(patsubst /%,$(B)/obj/%.o,$(abspath $(SRC))) $(B)/obj/mlkem768.o $(B)/obj/startup.o
 # the code under test (and Mbed TLS) takes the crypto architecture; everything else the board architecture
-CRYPTOOBJ := $(patsubst /%,$(B)/obj/%.o,$(abspath $(MBSRC) pd.c spake2p.c ec_sw.c glue.c pair_record.c)) $(B)/obj/mlkem768.o
+CRYPTOOBJ := $(patsubst /%,$(B)/obj/%.o,$(abspath $(MBSRC) pd.c rxring.c spake2p.c ec_sw.c glue.c pair_record.c)) $(B)/obj/mlkem768.o
 $(CRYPTOOBJ): ARCHF = $(CRYPTOARCH)
 
 all: $(B)/pair.bin
