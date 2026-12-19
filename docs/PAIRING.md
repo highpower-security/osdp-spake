@@ -219,7 +219,7 @@ The reader therefore does one encapsulation only. It never generates a key pair 
 
 The four messages add up to 2,466 bytes of payload. The benchmark’s native test run showed the same figure.
 
-The benchmark firmware sent the reader’s confirmation in message 2. The order above is the safer one (section 6) and moves the same 32 bytes to message 4, so the total does not change. The reader refuses to continue if message 1 arrives without ek, so a man in the middle cannot strip ML-KEM and force plain SPAKE2+. The mode is also part of the SPAKE2+ context string, so a downgrade would produce different keys and fail confirmation.
+An earlier version of the benchmark firmware sent the reader’s confirmation in message 2. It now uses the order above, which is safer (section 6) and moves the same 32 bytes to message 4, so the total does not change. The reader refuses to continue if message 1 arrives without ek, so a man in the middle cannot strip ML-KEM and force plain SPAKE2+. The mode is also part of the SPAKE2+ context string, so a downgrade would produce different keys and fail confirmation.
 
 ```c
 #include "mlkem_native.h"   /* mlkem-native, ML-KEM-768 */
@@ -533,4 +533,4 @@ The total is unchanged at 112.2 M cycles, so splitting the work costs nothing me
 
 **The controller and long steps.** When a step is longer than the controller's 1 s wait for a reply, the controller times out and polls again with the same sequence number. After the step the reader answers both polls, so one reply arrives late. The first controller version gave up on any reply with the wrong sequence number and failed with steps of 1.5 s ("message 0x82 not received" in a native run). That is the board's case at 16 MHz, where the longest step is about 1.9 s. The controller now drops replies left over from earlier commands before it sends a new one, and skips a late reply while it waits. Results record the skipped bytes as `stale_reply_bytes`. The native test has a third run with 1.5 s steps.
 
-**Not done.** The board image has not been run with these changes. Both M33 and M0 builds compile, and the native and emulator runs pass.
+**Board run.** Both the M33 and M0 builds have run on the STM32H573I-DK with these changes (`bench/results/board/m33_board.json` and `m0plus_board.json`). With packets of at most 200 bytes and 7 simulated other readers, all pairings succeeded with no lost bytes and no CRC errors. The hybrid pairing on the M0 build took about 9 s at 32 MHz and 12 s at 16 MHz. No real Cortex-M0 or M0+ part has been tested.
