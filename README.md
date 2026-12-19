@@ -7,6 +7,7 @@ Design notes and C sketches for pairing an OSDP reader (PD) with its controller 
 - `docs/PAIRING.md` is the full write-up: the plain-English procedure, the C sketches between the steps, Cortex-M0 load estimates, and a list of known limits.
 - `sketches/` holds the same C code as separate files, one per step. They are illustrative and have not been compiled or tested.
 - `docs/M0-BENCHMARKS.md` is what the reader's side costs on a Cortex-M0, measured in a Cortex-M0 emulator with the real code (cycles, flash, RAM), checked against published figures.
+- `docs/HANDOFF.md` is a short summary of the state of the work, for starting a new conversation.
 - `docs/BOARD-RUN.md` is a flowchart of what the benchmark does on the board.
 - `docs/SPLIT-BENCHMARKS.md` is what splitting the messages into packets costs: packet sizes from 64 to 512 bytes, other readers on the bus, and line errors (native runs paced to 9,600 baud).
 - `docs/PAIRING-M0PLUS-REPORT.pdf` is the report for a Cortex-M0+: the pairing at 9,600 baud with packets of at most 200 bytes and 7 other readers on the bus, measured on the STM32H573I-DK (32 and 16 MHz) and projected from the Cortex-M0+ emulator to 16 to 64 MHz.
